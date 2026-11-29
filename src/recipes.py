@@ -7,6 +7,11 @@ json_path = os.path.join(base_dir, "..", "data", "reference", "recipes_demo.json
 with open(json_path, "r", encoding="utf-8") as f:
     recipes = json.load(f)
 
+unit_path = os.path.join(base_dir, "..", "data", "reference", "unit_conversion.json")
+
+with open(unit_path, "r", encoding="utf-8") as f:
+    gram_per_piece = json.load(f)
+
 basic_items = ["소금","간장","설탕","후추","참기름"]
 
 def get_names(recipe):
@@ -120,10 +125,41 @@ def get_recipe_dict(name, my_items):
         return None
     return make_recipe_dict(recipe, my_items) 
 
+def convert_amount(name, amount, from_unit, to_unit):
+    if from_unit == to_unit:
+        return amount
+    if name not in gram_per_piece:
+        return None
+    if from_unit == "개" and to_unit == "g":
+        return amount * gram_per_piece[name]
+    if from_unit == "g" and to_unit == "개":
+        return amount / gram_per_piece[name]
+    return None
+
+def get_shortage(recipe, stock_rows):
+    short = []
+
+    for item in recipe["ingredients"]:
+        name = item["name"]
+        need = item["amount"]
+        unit = item["unit"]
+
+        have = 0
+        for row in stock_rows:
+            if row["name"] == name:
+                converted = convert_amount(name, row["quantity"], row["unit"], unit)
+                if converted is not None:
+                    have += converted
+
+        if have < need:
+            short.append({"name": name, "lack": need - have, "unit": unit})
+
+    return short
+
 #테스트용
 if __name__ == "__main__":
-    urgent_items = ["두부","양파","파"]
-    my_items = ["두부","양파","계란"]
+    urgent_items = ["계란","어묵","애호박"]
+    my_items = ["우엉", "계란", "깻잎", "애호박", "김", "불고기햄", "시금치", "칼국수라면", "어묵", "단무지"]
     for text in make_result_text(urgent_items, my_items):
         print(text)
 
@@ -141,3 +177,10 @@ if __name__ == "__main__":
 
     print("----- 딕셔너리 상세 -----")
     print(get_recipe_dict("된장찌개", my_items))
+
+    print("----- 부족 재료 -----")
+    stock = [
+        {"name": "애호박", "quantity": 1, "unit": "개"},
+        {"name": "계란", "quantity": 15, "unit": "개"},
+    ]
+    print(get_shortage(get_recipe_detail("애호박 계란말이"), stock))
