@@ -15,12 +15,12 @@ def check_shortage(needs):
         ).fetchone()
 
         have = row["total"] or 0
-        if have < need["quantity"]:
+        if have < need["amount"]:
             shortages.append({
                 "name": need["name"],
-                "need": need["quantity"],
+                "need": need["amount"],
                 "have": have,
-                "lack": need["quantity"] - have,
+                "lack": need["amount"] - have,
                 "unit": need["unit"],
             })
 
@@ -35,7 +35,7 @@ def complete_cooking(needs):
     conn.row_factory = sqlite3.Row
 
     for need in needs:
-        left = need["quantity"]
+        left = need["amount"]
 
         rows = conn.execute(
             "SELECT id, quantity FROM ingredients "
