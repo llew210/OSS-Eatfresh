@@ -31,6 +31,8 @@ def have_rate(recipe, my_items):
             total += 1
             if name in my_items:
                 count += 1
+    if total == 0:
+        return 1.0
     return count / total
 
 def recommend(urgent_items, my_items):
@@ -88,6 +90,36 @@ def make_detail_text(name):
         number += 1
     return texts
 
+def get_missing(recipe, my_items):
+    missing = []
+    for name in get_names(recipe):
+        if name not in basic_items and name not in my_items:
+            missing.append(name)
+    return missing
+
+def make_recipe_dict(recipe, my_items):
+    return{
+        "name":recipe["name"],
+        "servings": recipe["servings"],
+        "match_rate": have_rate(recipe, my_items),
+        "missing": get_missing(recipe, my_items),
+        "ingredients": recipe["ingredients"],
+        "steps": recipe["steps"],
+        "storage_text": make_storage_text(recipe),
+    }
+
+def recommend_dicts(urgent_items, my_items):
+    result = []
+    for r in recommend(urgent_items, my_items):
+        result.append(make_recipe_dict(r, my_items))
+    return result
+
+def get_recipe_dict(name, my_items):
+    recipe = get_recipe_detail(name)
+    if recipe is None:
+        return None
+    return make_recipe_dict(recipe, my_items) 
+
 #테스트용
 if __name__ == "__main__":
     urgent_items = ["두부","양파","파"]
@@ -102,3 +134,10 @@ if __name__ == "__main__":
     print("----- 만드는 법 -----")
     for text in make_detail_text("된장찌개"):
         print(text)
+
+    print("----- 딕셔너리 추천 -----")
+    for d in recommend_dicts(urgent_items, my_items):
+        print(d["name"], d["match_rate"], d["missing"])
+
+    print("----- 딕셔너리 상세 -----")
+    print(get_recipe_dict("된장찌개", my_items))
