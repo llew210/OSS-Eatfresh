@@ -156,6 +156,63 @@ def get_shortage(recipe, stock_rows):
 
     return short
 
+def format_number(n):
+    n = round(n, 1)
+    if n == int(n):
+        return str(int(n))
+    return str(n)
+
+
+def get_recipe_view(name, stock_rows):
+    recipe = get_recipe_detail(name)
+    if recipe is None:
+        return None
+
+    ingredients = []
+    missing = []
+    for item in recipe["ingredients"]:
+        have = 0
+        for row in stock_rows:
+            if row["name"] == item["name"]:
+                converted = convert_amount(item["name"], row["quantity"], row["unit"], item["unit"])
+                if converted is not None:
+                    have += converted
+
+        if have >= item["amount"]:
+            status = "ok"
+        elif have > 0:
+            status = "short"
+        else:
+            status = "none"
+
+        if status == "none":
+            have_text = "보유: 없음"
+        else:
+            have_text = "보유: " + format_number(have) + item["unit"]
+
+        if status != "ok":
+            missing.append(item["name"])
+
+        ingredients.append({
+            "name": item["name"],
+            "amount": item["amount"],
+            "unit": item["unit"],
+            "status": status,
+            "have_text": have_text,
+        })
+
+    return {
+        "name": recipe["name"],
+        "servings": recipe["servings"],
+        "time": recipe.get("time"),
+        "difficulty": recipe.get("difficulty"),
+        "storage_text": make_storage_text(recipe),
+        "ingredients": ingredients,
+        "steps": recipe["steps"],
+        "missing": missing,
+        "can_cook": len(missing) == 0,
+    }
+
 #테스트용
 if __name__ == "__main__":
     urgent_items = ["계란","어묵","애호박"]
@@ -184,3 +241,8 @@ if __name__ == "__main__":
         {"name": "계란", "quantity": 15, "unit": "개"},
     ]
     print(get_shortage(get_recipe_detail("애호박 계란말이"), stock))
+
+    print("----- 상세 화면용 -----")
+    view = get_recipe_view("애호박 계란말이", stock)
+    for i in view["ingredients"]:
+        print(i["name"], i["status"], i["have_text"])
