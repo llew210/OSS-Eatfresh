@@ -36,18 +36,5 @@
   {% endif %}
 </section>
 
-<section>
-  <h2>오늘의 추천 레시피</h2>
-  {% for r in recommended %}
-    <a class="recipe" href="{{ url_for('recipe_detail', recipe_name=r.name) }}">
-      <div>
-        <strong>{{ r.name }}</strong>
-        <span class="sub">
-          보유 재료 {{ (r.match_rate * 100) | round | int }}%
-          {% if r.missing %}· 부족: {{ r.missing | join(', ') }}{% else %}· 바로 조리 가능{% endif %}
-        </span>
-      </div>
-    </a>
-  {% endfor %}
-</section>
+
 {% endblock %}
