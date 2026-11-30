@@ -371,7 +371,10 @@ def ingredient_list():
 
 @app.route("/recipes")
 def recipe_list():
-    return render_template("placeholder.html", title="추천 레시피")
+    return render_template(
+        "recipe_list.html",
+        recommended=build_recommendations(DUMMY_INGREDIENTS),
+    )
 
 
 @app.route("/recipes/<recipe_name>")
