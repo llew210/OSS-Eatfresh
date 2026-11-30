@@ -171,8 +171,7 @@ BLANK_ITEM = {"name": "", "quantity": None, "unit": "개",
               "confidence_pct": None, "candidates": []}
 
 
-def ocr_product_to_item(product):
-    """OCR 결과 1건(product)을 확인 화면에서 쓰는 모양으로 바꾼다."""
+def ocr_product_to_item(product): #OCR 스캔 결과를 사이트 화면에 확인용으로 띄워주는 함수
     name = product["product_name"]
     conf = product.get("name_confidence") or 0.0
     return {
@@ -185,7 +184,7 @@ def ocr_product_to_item(product):
     }
 
 
-def form_to_item(form_row):
+def form_to_item(form_row): #위 함수의 반대 : 저장하려고 하는 한 줄(품목 - 수량 - 단위 - 소비기한)을 다시 화면용 dict로 반환하여 사용자가 입력한 내용을 다시 확인할 수 있도록 함
     """저장 요청의 한 줄을 확인 화면에서 쓰는 모양으로 되돌린다(검증 실패로 다시 보여줄 때)."""
     conf = form_row["conf"]
     return {
@@ -200,7 +199,7 @@ def form_to_item(form_row):
     }
 
 
-def read_form_rows(form):
+def read_form_rows(form): # ??
     """같은 이름으로 여러 번 들어온 입력값을 '한 줄 = dict' 목록으로 묶는다."""
     keys = ["name", "quantity", "unit", "expiry_date", "low", "confirmed", "conf"]
     columns = {k: form.getlist(k) for k in keys}
@@ -210,7 +209,7 @@ def read_form_rows(form):
     return rows
 
 
-def is_iso_date(text):
+def is_iso_date(text): #date.fromisoformat()이 ValueError를 내는지 확인하여 제대로 날짜가 입력되었는지 확인함
     try:
         date.fromisoformat(text)
         return True
@@ -218,14 +217,13 @@ def is_iso_date(text):
         return False
 
 
-def valid_image_name(name):
-    """uploads/에 실제로 있는 우리가 만든 파일 이름일 때만 돌려준다."""
+def valid_image_name(name): #업로드된 사진이 'IMAGE_NAME_RE'로 지정된 확장자인지, 'upload/' 에 실제 파일이 있는지를 확인하고 이름을 돌려줌
     if name and IMAGE_NAME_RE.match(name) and os.path.isfile(os.path.join(UPLOAD_DIR, name)):
         return name
     return None
 
 
-def render_review(items, purchase_date, image):
+def render_review(items, purchase_date, image): #식재료 등록 화면을 만드는 호출을 한 곳에 모음 (render_template => receipt_review.html )
     return render_template("receipt_review.html", items=items,
                            purchase_date=purchase_date or "", image=image,
                            blank_item=BLANK_ITEM)
@@ -236,7 +234,6 @@ def home():
     return render_template(
         "home.html",
         expiring=get_expiring_soon(DUMMY_INGREDIENTS),
-        recommended=build_recommendations(DUMMY_INGREDIENTS),
     )
 
 
@@ -245,33 +242,34 @@ def home():
 # ------------------------------------------------------------
 @app.route("/receipt")
 def receipt():
-    return render_template("receipt_upload.html")
+    return render_template("receipt_upload.html") #기존에 '식재료 등록 화면'을 임시 화면'placeholder.html'에서 'receipt_upload.html'로 바꿈
 
 
-@app.route("/receipt/analyze", methods=["POST"])
+@app.route("/receipt/analyze", methods=["POST"]) #업로드된 사진을 분석하는 화면(라우트)
 def receipt_analyze():
-    file = request.files.get("receipt")
+    file = request.files.get("receipt") #파일을 받음. 만약 파일이 없으면 flash 메세지를 띄우고 다시 업로드 화면으로 돌려보냄
     if not file or not file.filename:
         flash("영수증 사진을 선택해 주세요.")
         return redirect(url_for("receipt"))
 
     ext = os.path.splitext(file.filename)[1].lower()
-    if ext not in ALLOWED_EXT:
+    if ext not in ALLOWED_EXT: #업로드된 파일이 지정된 확장자인지 확인
         flash("jpg, png, webp 형식의 사진만 올릴 수 있어요.")
         return redirect(url_for("receipt"))
 
     os.makedirs(UPLOAD_DIR, exist_ok=True)
-    filename = uuid.uuid4().hex + ext
-    file.save(os.path.join(UPLOAD_DIR, filename))
+    filename = uuid.uuid4().hex + ext #file 이름을 새로 만듦. -> 원본 이름으로 인해 덮어쓰기, 경로 문제 생기지 않도록 방지
+    file.save(os.path.join(UPLOAD_DIR, filename)) #file 저장하고 ocr 함수, 정규화 함수 호출
 
     result = run_ocr(os.path.join(UPLOAD_DIR, filename))
     items = [ocr_product_to_item(p) for p in result["products"]]
-    if not result["purchase_date"]:
+    if not result["purchase_date"]: #구매일이 없으면 flash 메세지로 안내
         flash("영수증에서 구매일을 읽지 못했어요. 구매일을 직접 입력해 주세요.")
-    return render_review(items, result["purchase_date"], filename)
+    return render_review(items, result["purchase_date"], filename) #render_review로 바로 화면을 그림 => 결과를 redirect하지 않고 바로 렌더링한 이유는 결과를 보관할 곳이 없기 때문임
+# 새로 고침하면 사진이 다시 전송되는 애로사항 발생
 
-
-@app.route("/receipt/manual")
+@app.route("/receipt/manual") #OCR없이 빈 목록과 오늘 날짜로 확인 화면을 설계함
+#'OCR'이 불명확하면 직접 입력' 요구사항의 대안 경로 - ??
 def receipt_manual():
     """영수증 없이 직접 입력(OCR을 쓰지 않는 대안 경로)."""
     return render_review([], date.today().isoformat(), None)
