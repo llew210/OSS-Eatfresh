@@ -379,7 +379,7 @@ def recipe_detail(recipe_name):
     recipe = recipes.get_recipe_view(recipe_name, DUMMY_INGREDIENTS)
     if recipe is None:
         abort(404)
-    return render_template("placeholder.html", title=recipe_name)
+    return render_template("recipes_detail.html", recipe=recipe)
 
 
 if __name__ == "__main__":
