@@ -86,12 +86,24 @@
     if (!li) return;
     if (e.target.classList.contains('remove')) {
       li.remove();
+    
     } else if (e.target.classList.contains('chip')) {
-      li.querySelector('[name=name]').value = e.target.dataset.name;  // 후보 이름 선택
-      setConfirmed(li, true);
+
+      li.querySelector('[name=name]').value =
+        e.target.dataset.name;
+
+      li.querySelector('[name=quantity]').value =
+        e.target.dataset.quantity;
+
+      li.querySelector('[name=unit]').value =
+        e.target.dataset.unit;
+
+      setConfirmed(li, false);
+
     } else {
       return;
     }
+
     refresh();
   });
 
