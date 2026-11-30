@@ -8,6 +8,8 @@ from flask import (Flask, abort, flash, redirect, render_template, request,
                    send_from_directory, url_for)
 
 from src import recipes  # 김서현 님 코드: import해도 실행되는 부분이 없어 바로 사용 가능
+from src.receipt_service import process_receipt
+from src.expiry import estimate_storage_check_date
 
 app = Flask(__name__)
 app.secret_key = "dev-key"  # flash 메시지에 필요 (나중에 .env로 이동)
@@ -69,19 +71,39 @@ DUMMY_OCR_ROWS = [
 # ------------------------------------------------------------
 #유통기한까지 남은 일수 계산
 def with_d_day(rows):
-    """DB 행에 d_day(남은 일수)를 계산해서 붙인다."""
+    """소비기한까지 남은 일수를 계산한다."""
     today = date.today()
     result = []
+
     for r in rows:
-        d_day = (date.fromisoformat(r["expiry_date"]) - today).days
+
+        expiry_date = r.get("expiry_date")
+
+        if not expiry_date:
+            d_day = None
+
+        else:
+            d_day = (
+                date.fromisoformat(expiry_date) - today
+            ).days
+
         result.append({**r, "d_day": d_day})
+
     return result
+
 
 #임박한 재료 선정 함수
 def get_expiring_soon(rows, days=3):
-    """남은 기간이 days일 이하인 재료를 임박 순으로 반환."""
-    soon = [r for r in with_d_day(rows) if r["d_day"] <= days]
+    """소비기한이 확인된 임박 재료를 반환한다."""
+
+    soon = [
+        r for r in with_d_day(rows)
+        if r["d_day"] is not None
+        and 0 <= r["d_day"] <= days
+    ]
+
     return sorted(soon, key=lambda r: r["d_day"])
+
 
 #DB 행을 추천 함수 입력으로 바꾸고, 화면용 충족률과 부족 재료를 붙임 => ??
 def build_recommendations(rows):
@@ -108,45 +130,26 @@ def build_recommendations(rows):
 #      실제 값은 data/reference/expiry_reference.csv(출처 포함)로 대체해야 한다.
 #   교체할 때는 함수 이름/인자(name, purchase_date)만 맞추면 된다.
 # ------------------------------------------------------------
-TEMP_SHELF_DAYS = {   # 일수(냉장 보관 기준으로 가정)
-    "두부": 5, "계란": 21, "양파": 30, "파": 7, "대파": 7, "감자": 30,
-    "당근": 14, "애호박": 7, "배추": 7, "토마토": 7, "시금치": 3,
-    "표고버섯": 5, "팽이버섯": 5, "청양고추": 7,
-}
-TEMP_DEFAULT_DAYS = 3    # 표에 없는 품목: 불확실하면 짧게(CONTRIBUTING 7장 원칙)
-
-
 def estimate_expiry_date(name, purchase_date):
-    """품목명과 구매일(YYYY-MM-DD)을 받아 예상 소비기한(YYYY-MM-DD)을 돌려준다."""
-    days = TEMP_SHELF_DAYS.get(name, TEMP_DEFAULT_DAYS)
-    return (date.fromisoformat(purchase_date) + timedelta(days=days)).isoformat()
+    """CSV 참고값을 이용해 보관 상태 확인용 날짜를 계산한다."""
 
+    return estimate_storage_check_date(
+        name,
+        purchase_date,
+        DEFAULT_STORAGE
+    )
 
 # ------------------------------------------------------------
 # 임시 함수 2: OCR 실행 (src/receipt_ocr.py를 함수로 바꾸면 교체)
 #   지금 receipt_ocr.py는 import하면 바로 실행되는 스크립트라 가져다 쓸 수 없다.
 #   analyze_receipt(image_path)가 아래와 같은 모양의 dict를 돌려주게 만들면 된다.
 #   (receipt_ocr.py의 receipt_data와 같은 키)
+# 바뀐 점: 영수증 OCR 및 식재료 정규화 실행
+# src/receipt_service.py의 process_receipt() 호출
 # ------------------------------------------------------------
 def run_ocr(image_path):
-    """임시: 실제 OCR 대신 확인 화면을 시험하기 위한 더미 결과를 돌려준다."""
-    return {
-        "purchase_date": _day(-1),
-        "products": [
-            {"product_no": "001", "raw_product_name": "두부", "product_name": "두부",
-             "name_candidates": ["두부"], "quantity": 1, "quantity_source": "ocr",
-             "name_confidence": 0.97},
-            {"product_no": "002", "raw_product_name": "양파", "product_name": "양파",
-             "name_candidates": ["양파"], "quantity": 2, "quantity_source": "ocr",
-             "name_confidence": 0.93},
-            {"product_no": "003", "raw_product_name": "계린", "product_name": "계린",
-             "name_candidates": ["계린", "계란"], "quantity": 10, "quantity_source": "calculated",
-             "name_confidence": 0.81},
-            {"product_no": "004", "raw_product_name": "대마", "product_name": "대마",
-             "name_candidates": ["대마", "대파"], "quantity": None, "quantity_source": "unknown",
-             "name_confidence": 0.74},
-        ],
-    }
+    """실제 영수증 OCR 및 식재료 정규화를 수행한다."""
+    return process_receipt(image_path)
 
 
 # ------------------------------------------------------------
@@ -166,21 +169,33 @@ def save_ingredients(items):
 # ------------------------------------------------------------
 # 영수증 화면 도우미
 # ------------------------------------------------------------
-BLANK_ITEM = {"name": "", "quantity": None, "unit": "개",
-              "expiry_date": "", "low_confidence": False, "confirmed": False,
-              "confidence_pct": None, "candidates": []}
+BLANK_ITEM = {
+    "name": "", 
+    "quantity": None, 
+    "unit": "개",
+    "expiry_date": "", 
+    "low_confidence": False, 
+    "confirmed": False,
+    "confidence_pct": None, 
+    "candidates": [],
+    "raw_product_name":""
+    }
 
 
 def ocr_product_to_item(product): #OCR 스캔 결과를 사이트 화면에 확인용으로 띄워주는 함수
-    name = product["product_name"]
+    name = product.get("standard_name") or ""
+    ocr_name = product.get("product_name") or ""
     conf = product.get("name_confidence") or 0.0
+
     return {
         **BLANK_ITEM,
         "name": name,
-        "quantity": product["quantity"],
-        "low_confidence": conf <= CONFIDENCE_THRESHOLD or not name.strip(),
+        "quantity": product.get("quantity"),
+        "unit": product.get("unit") or "개",
+        "raw_product_name": product.get("raw_product_name") or ocr_name,
+        "low_confidence": conf <= CONFIDENCE_THRESHOLD or not ocr_name.strip(),
         "confidence_pct": round(conf * 100),
-        "candidates": [c for c in product["name_candidates"] if c != name],
+        "candidates": product.get("normalized_candidates", []),
     }
 
 
@@ -196,12 +211,16 @@ def form_to_item(form_row): #위 함수의 반대 : 저장하려고 하는 한 �
         "low_confidence": form_row["low"] == "1",
         "confirmed": form_row["confirmed"] == "1",
         "confidence_pct": int(conf) if conf.isdigit() else None,
+        "raw_product_name": form_row.get("raw_product_name", ""),
     }
 
 
 def read_form_rows(form): # ??
     """같은 이름으로 여러 번 들어온 입력값을 '한 줄 = dict' 목록으로 묶는다."""
-    keys = ["name", "quantity", "unit", "expiry_date", "low", "confirmed", "conf"]
+    keys = [
+    "name", "quantity", "unit", "expiry_date",
+    "low", "confirmed", "conf", "raw_product_name"
+    ]
     columns = {k: form.getlist(k) for k in keys}
     rows = []
     for i in range(len(columns["name"])):

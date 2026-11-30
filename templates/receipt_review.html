@@ -9,6 +9,7 @@
   <input type="hidden" name="low" value="{{ 1 if item.low_confidence else 0 }}">
   <input type="hidden" name="confirmed" value="{{ 1 if item.confirmed else 0 }}">
   <input type="hidden" name="conf" value="{{ item.confidence_pct if item.confidence_pct is not none else '' }}">
+  <input type="hidden" name="raw_product_name" value="{{ item.raw_product_name}}">
 
   <div class="item-head">
     {% if item.low_confidence %}
@@ -20,6 +21,10 @@
     {% endif %}
     <button type="button" class="icon-btn remove" aria-label="이 품목 삭제">×</button>
   </div>
+
+  {% if item.raw_product_name %}
+    <p class="sub">원본 상품명: {{ item.raw_product_name}}</p>
+  {% endif %}
 
   <div class="item-grid">
     <label class="field f-name">재료명
@@ -39,12 +44,24 @@
     </label>
   </div>
 
-  {% if item.candidates %}
-  <div class="candidates">
-    <span class="sub">이렇게 읽었을 수도 있어요</span>
-    {% for c in item.candidates %}<button type="button" class="chip" data-name="{{ c }}">{{ c }}</button>{% endfor %}
-  </div>
-  {% endif %}
+  
+{% if item.candidates %}
+<div class="candidates">
+  <span class="sub">이렇게 읽었을 수도 있어요</span>
+
+  {% for c in item.candidates %}
+  <button type="button"
+          class="chip"
+          data-raw-name="{{ c.raw_product_name }}"
+          data-name="{{ c.standard_name or '' }}"
+          data-quantity="{{ c.quantity if c.quantity is not none else '' }}"
+          data-unit="{{ c.unit or '개' }}">
+    {{ c.raw_product_name }}
+  </button>
+  {% endfor %}
+
+</div>
+{% endif %}
 
   {% if item.low_confidence %}
   <label class="confirm">

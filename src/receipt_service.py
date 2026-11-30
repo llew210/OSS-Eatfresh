@@ -2,7 +2,8 @@ from src.receipt_ocr import analyze_receipt
 
 from src.normalizer import(
     load_normalization_rules,
-    normalize_product
+    normalize_product,
+    normalize_candidates
 )
 
 def process_receipt(image_path):
@@ -19,6 +20,11 @@ def process_receipt(image_path):
             product,
             rules
         )
+
+        normalized_product["normalized_candidates"] = normalize_candidates(
+            product,
+            rules
+        )   
 
         normalized_product["product_no"] = product.get(
             "product_no"

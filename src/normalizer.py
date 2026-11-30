@@ -218,6 +218,37 @@ def normalize_product(product,rules):
 
     return result
 
+
+def normalize_candidates(product, rules):
+
+    candidates = []
+    seen = {product["product_name"]}
+
+    for candidate in product.get("name_candidates", []):
+
+        if not candidate.strip() or candidate in seen:
+            continue
+
+        seen.add(candidate)
+
+        candidate_product = {
+            **product,
+            "raw_product_name": candidate,
+            "product_name": candidate,
+            "name_candidates": []
+        }
+
+        result = normalize_product(candidate_product, rules)
+
+        candidates.append({
+            "raw_product_name": candidate,
+            "standard_name": result["standard_name"],
+            "quantity": result["quantity"],
+            "unit": result["unit"]
+        })
+
+    return candidates
+
 if __name__ == "__main__":
     rules = load_normalization_rules()
 
