@@ -1,7 +1,7 @@
 import sqlite3
 
 DB_PATH = "db/eatfresh.db"
-
+BASIC_ITEMS = ["소금", "간장", "설탕", "후추", "참기름"]
 
 def check_shortage(needs):
     conn = sqlite3.connect(DB_PATH)
@@ -35,6 +35,11 @@ def complete_cooking(needs):
     conn.row_factory = sqlite3.Row
 
     for need in needs:
+        if need["name"] in BASIC_ITEMS:
+            continue
+
+        row = conn.execute()
+    
         left = need["amount"]
 
         rows = conn.execute(
