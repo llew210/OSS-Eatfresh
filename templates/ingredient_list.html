@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}냉장고 · EatFresh{% endblock %}
+
+{% block content %}
+<h2>냉장고</h2>
+{% if items %}
+  <ul class="list">
+    {% for item in items %}
+      <li>
+        <span class="name">{{ item.name }}</span>
+        <span class="sub">{{ item.quantity }}{{ item.unit }} · {{ item.storage }}</span>
+        {% if item.d_day is none %}
+          <span class="badge">기한 없음</span>
+        {% else %}
+          <span class="badge">D-{{ item.d_day }}</span>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p class="empty">냉장고가 비어 있어요. 식재료를 등록해 보세요.</p>
+{% endif %}
+{% endblock %}

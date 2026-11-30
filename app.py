@@ -10,6 +10,7 @@ from flask import (Flask, abort, flash, redirect, render_template, request,
 from src import recipes  # 김서현 님 코드: import해도 실행되는 부분이 없어 바로 사용 가능
 from src.receipt_service import process_receipt
 from src.expiry import estimate_storage_check_date
+from src.ingredients import get_ingredients
 
 app = Flask(__name__)
 app.secret_key = "dev-key"  # flash 메시지에 필요 (나중에 .env로 이동)
@@ -385,7 +386,8 @@ def too_large(_error):
 # ------------------------------------------------------------
 @app.route("/ingredients")
 def ingredient_list():
-    return render_template("placeholder.html", title="냉장고")
+    items = with_d_day(get_ingredients())
+    return render_template("ingredient_list.html", items=items)
 
 
 @app.route("/recipes")
