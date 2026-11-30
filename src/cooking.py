@@ -9,6 +9,9 @@ def check_shortage(needs):
 
     shortages = []
     for need in needs:
+        if need["name"] in BASIC_ITEMS:
+            continue 
+        
         row = conn.execute(
             "SELECT SUM(quantity) AS total FROM ingredients WHERE name = ? AND unit = ?",
             (need["name"], need["unit"]),
@@ -35,10 +38,6 @@ def complete_cooking(needs):
     conn.row_factory = sqlite3.Row
 
     for need in needs:
-        if need["name"] in BASIC_ITEMS:
-            continue
-
-        row = conn.execute()
     
         left = need["amount"]
 
