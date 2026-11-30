@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}{{ recipe.name }} · EatFresh{% endblock %}
+
+{% block content %}
+<a class="back" href="{{ url_for('recipe_list') }}">← 추천 레시피</a>
+
+<section class="detail-head">
+  <h1 class="detail-title">{{ recipe.name }}</h1>
+  <div class="meta">
+    {% if recipe.time %}<span class="chip">⏱ {{ recipe.time }}분</span>{% endif %}
+    {% if recipe.difficulty %}<span class="chip">난이도 {{ recipe.difficulty }}</span>{% endif %}
+    <span class="chip">{{ recipe.servings }}인분</span>
+    <span class="chip">{{ recipe.storage_text }}</span>
+  </div>
+
+  {% if recipe.can_cook %}
+    <p class="banner banner-ok">✔ 보유 재료로 바로 만들 수 있어요!</p>
+  {% else %}
+    <p class="banner banner-warn">부족한 재료 {{ recipe.missing | length }}개: {{ recipe.missing | join(', ') }}</p>
+  {% endif %}
+</section>
+
+<div class="detail-grid">
+  <section>
+    <h2>필요한 재료 ({{ recipe.servings }}인분)</h2>
+    <ul class="list">
+      {% for i in recipe.ingredients %}
+        <li class="ing {{ i.status }}">
+          <span class="mark">{{ '✔' if i.status == 'ok' else '✖' }}</span>
+          <span class="name">{{ i.name }}</span>
+          <span class="sub">{{ i.amount }}{{ i.unit }}</span>
+          <span class="have">{{ i.have_text }}</span>
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <section>
+    <h2>조리 방법</h2>
+    <ol class="steps">
+      {% for s in recipe.steps %}
+        <li>{{ s }}</li>
+      {% endfor %}
+    </ol>
+  </section>
+</div>
+{% endblock %}

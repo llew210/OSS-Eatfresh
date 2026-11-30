@@ -376,6 +376,9 @@ def recipe_list():
 
 @app.route("/recipes/<recipe_name>")
 def recipe_detail(recipe_name):
+    recipe = recipes.get_recipe_view(recipe_name, DUMMY_INGREDIENTS)
+    if recipe is None:
+        abort(404)
     return render_template("placeholder.html", title=recipe_name)
 
 
