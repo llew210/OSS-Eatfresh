@@ -21,12 +21,12 @@ app.secret_key = "dev-key"  # flash 메시지에 필요 (나중에 .env로 이�
 #   사진은 이 컴퓨터의 uploads/ 폴더에만 저장하고, 외부로 보내지 않는다.
 #   (uploads/*는 .gitignore에 등록되어 있음)
 # ------------------------------------------------------------
-app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024  # 10MB 초과 업로드는 413 에러
-UPLOAD_DIR = os.path.join(app.root_path, "uploads")
-ALLOWED_EXT = {".jpg", ".jpeg", ".png", ".webp"}
+app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024  # 10MB 초과 업로드(요청)를 Flask가 413 에러로 거절 -> 사진 용량이 너무 크면 서버가 느려질 수 있음 (안전장치)
+UPLOAD_DIR = os.path.join(app.root_path, "uploads") # 사진을 저장할 'upload/' 경로
+ALLOWED_EXT = {".jpg", ".jpeg", ".png", ".webp"} # 허용하는 확장자 -> OCR이 읽을 수 있는 형식만 받음
 IMAGE_NAME_RE = re.compile(r"^[0-9a-f]{32}\.(jpg|jpeg|png|webp)$")
 
-CONFIDENCE_THRESHOLD = 0.90  # 이 값 이하로 읽힌 품목은 사용자에게 다시 확인받는다
+CONFIDENCE_THRESHOLD = 0.74  # 신뢰도 74% 이하로 읽힌 품목은 사용자에게 다시 확인받는다
 UNITS = ("g", "개")
 # 재료의 보관 방식은 사용자에게 묻지 않는다. (이 프로젝트의 보관 방식 = 레시피로 만든 완성 요리의 냉장/냉동)
 # schema.sql의 storage 컬럼이 NOT NULL이라 임시로 기본값만 넣는다. => 컬럼 정리 후 삭제
@@ -153,6 +153,9 @@ def run_ocr(image_path):
 # 임시 함수 3: 재료 저장 (src/ingredients.py가 완성되면 SQLite INSERT로 교체)
 #   지금은 DUMMY_INGREDIENTS(메모리)에 추가한다. 서버를 다시 켜면 사라진다.
 # ------------------------------------------------------------
+
+# 기능을 통합할 때 함수만 바꾸면 안됨. (홈 화면은 아직 더미 데이터를 읽기 때문)
+# => home()이 ingredients.list_all() 같은 함수로 재료를 읽도록 
 def save_ingredients(items):
     """items: schema.sql 컬럼과 같은 키를 가진 dict 목록(id 제외)."""
     next_id = max((r["id"] for r in DUMMY_INGREDIENTS), default=0) + 1
