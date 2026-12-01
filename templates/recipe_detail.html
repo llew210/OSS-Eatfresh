@@ -44,4 +44,9 @@
     </ol>
   </section>
 </div>
+
+<form method="post" action="{{ url_for('recipe_cook', recipe_name=recipe.name) }}"
+      {% if not recipe.can_cook %}onsubmit="return confirm('부족한 재료({{ recipe.missing | join(', ') }})는 가진 만큼만 차감돼요. 계속할까요?');"{% endif %}>
+  <button class="btn" type="submit">요리 완료</button>
+</form>
 {% endblock %}
