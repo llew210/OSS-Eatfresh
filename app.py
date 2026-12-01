@@ -30,7 +30,7 @@ UPLOAD_DIR = os.path.join(app.root_path, "uploads") # 사진을 저장할 'uploa
 ALLOWED_EXT = {".jpg", ".jpeg", ".png", ".webp"} # 허용하는 확장자 -> OCR이 읽을 수 있는 형식만 받음
 IMAGE_NAME_RE = re.compile(r"^[0-9a-f]{32}\.(jpg|jpeg|png|webp)$")
 
-CONFIDENCE_THRESHOLD = 0.74  # 신뢰도 74% 이하로 읽힌 품목은 사용자에게 다시 확인받는다
+CONFIDENCE_THRESHOLD = 0.75  # 신뢰도 75% 이하로 읽힌 품목은 사용자에게 다시 확인받는다
 UNITS = ("g", "개")
 # 재료의 보관 방식은 사용자에게 묻지 않는다. (이 프로젝트의 보관 방식 = 레시피로 만든 완성 요리의 냉장/냉동)
 # schema.sql의 storage 컬럼이 NOT NULL이라 임시로 기본값만 넣는다. => 컬럼 정리 후 삭제
@@ -132,8 +132,9 @@ def build_recommendations(rows):
 #      실제 값은 data/reference/expiry_reference.csv(출처 포함)로 대체해야 한다.
 #   교체할 때는 함수 이름/인자(name, purchase_date)만 맞추면 된다.
 # ------------------------------------------------------------
+
+# 황은별 - 소비기한 참고값 반환 함수
 def estimate_expiry_date(name, purchase_date):
-    """CSV 참고값을 이용해 보관 상태 확인용 날짜를 계산한다."""
 
     return estimate_storage_check_date(
         name,
@@ -149,8 +150,9 @@ def estimate_expiry_date(name, purchase_date):
 # 바뀐 점: 영수증 OCR 및 식재료 정규화 실행
 # src/receipt_service.py의 process_receipt() 호출
 # ------------------------------------------------------------
+
+# 황은별 - OCR 함수 호출
 def run_ocr(image_path):
-    """실제 영수증 OCR 및 식재료 정규화를 수행한다."""
     return process_receipt(image_path)
 
 
@@ -160,9 +162,8 @@ def run_ocr(image_path):
 # ------------------------------------------------------------
 
 # 기능을 통합할 때 함수만 바꾸면 안됨. (홈 화면은 아직 더미 데이터를 읽기 때문)
-# => home()이 ingredients.list_all() 같은 함수로 재료를 읽도록 
+# => home()이 src/ingredients.py의 ingredients.list_all() 함수로 재료를 읽고 SQLite INSERT로 교체
 def save_ingredients(items):
-    """items: schema.sql 컬럼과 같은 키를 가진 dict 목록(id 제외)."""
     next_id = max((r["id"] for r in DUMMY_INGREDIENTS), default=0) + 1
     for offset, item in enumerate(items):
         DUMMY_INGREDIENTS.append({"id": next_id + offset, **item})
@@ -195,7 +196,7 @@ def ocr_product_to_item(product): #OCR 스캔 결과를 사이트 화면에 확�
         "quantity": product.get("quantity"),
         "unit": product.get("unit") or "개",
         "raw_product_name": product.get("raw_product_name") or ocr_name,
-        "low_confidence": conf <= CONFIDENCE_THRESHOLD or not ocr_name.strip(),
+        "low_confidence": conf < CONFIDENCE_THRESHOLD or not ocr_name.strip(),
         "confidence_pct": round(conf * 100),
         "candidates": product.get("normalized_candidates", []),
     }
