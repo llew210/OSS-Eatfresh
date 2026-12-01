@@ -176,3 +176,7 @@ h2 { font-size: 1.1rem; margin: 28px 0 12px; }
 @media (max-width: 600px) {
   .detail-grid { grid-template-columns: 1fr; }
 }
+
+.btn { display: inline-block; margin-top: 20px; padding: 12px 28px; border: 0; border-radius: 12px;
+       background: var(--green); color: #fff; font-weight: 700; font-size: 1rem; cursor: pointer; }
+.btn:hover { opacity: 0.9; }
