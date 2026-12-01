@@ -11,6 +11,11 @@ from src import recipes  # 김서현 님 코드: import해도 실행되는 부�
 from src.receipt_service import process_receipt
 from src.expiry import estimate_storage_check_date
 from src.ingredients import get_ingredients
+from src.normalizer import (
+    load_normalization_rules,
+    normalize_manual_name
+)
+from flask import jsonify
 
 app = Flask(__name__)
 app.secret_key = "dev-key"  # flash 메시지에 필요 (나중에 .env로 이동)
@@ -182,22 +187,82 @@ BLANK_ITEM = {
     "raw_product_name":""
     }
 
+def build_review_candidates(product):
+    candidates = []
 
-def ocr_product_to_item(product): #OCR 스캔 결과를 사이트 화면에 확인용으로 띄워주는 함수
+    # 기존 OCR 정규화 후보
+    for candidate in product.get("normalized_candidates", []):
+        candidates.append({
+            "raw_product_name": candidate.get("raw_product_name", ""),
+            "standard_name": candidate.get("standard_name"),
+            "quantity": candidate.get("quantity"),
+            "unit": candidate.get("unit"),
+            "similarity": None,
+            "candidate_type": "ocr"
+        })
+
+    # 유사도 기반 식재료 추천 후보
+    for candidate in product.get("similar_name_candidates", []):
+        candidates.append({
+            "raw_product_name": candidate.get("source_product_name", ""),
+            "standard_name": candidate.get("standard_name"),
+            "quantity": candidate.get("quantity"),
+            "unit": candidate.get("unit"),
+            "similarity": candidate.get("similarity"),
+            "candidate_type": "similar"
+        })
+
+    return candidates
+
+
+def ocr_product_to_item(product):
     name = product.get("standard_name") or ""
     ocr_name = product.get("product_name") or ""
     conf = product.get("name_confidence") or 0.0
 
+    quantity = product.get("quantity")
+    unit = product.get("unit") or "개"
+
+    candidates = build_review_candidates(product)
+    auto_filled = False
+
+    # 기존 정규화에 실패한 경우 추천 후보 자동 입력
+    if not name:
+        similar_candidates = [
+            c for c in candidates
+            if c["candidate_type"] == "similar"
+            and c["standard_name"]
+            and c["similarity"] is not None
+            and c["similarity"] >= 0.65
+        ]
+
+        if similar_candidates:
+            best = max(
+                similar_candidates,
+                key=lambda c: c["similarity"]
+            )
+
+            name = best["standard_name"]
+            quantity = best["quantity"]
+            unit = best["unit"] or "개"
+            auto_filled = True
+
     return {
         **BLANK_ITEM,
         "name": name,
-        "quantity": product.get("quantity"),
-        "unit": product.get("unit") or "개",
+        "quantity": quantity,
+        "unit": unit,
         "raw_product_name": product.get("raw_product_name") or ocr_name,
-        "low_confidence": conf <= CONFIDENCE_THRESHOLD or not ocr_name.strip(),
+        "low_confidence": (
+            auto_filled
+            or conf <= CONFIDENCE_THRESHOLD
+            or not ocr_name.strip()
+        ),
+        "confirmed": False,
         "confidence_pct": round(conf * 100),
-        "candidates": product.get("normalized_candidates", []),
+        "candidates": candidates,
     }
+
 
 
 def form_to_item(form_row): #위 함수의 반대 : 저장하려고 하는 한 줄(품목 - 수량 - 단위 - 소비기한)을 다시 화면용 dict로 반환하여 사용자가 입력한 내용을 다시 확인할 수 있도록 함
@@ -293,6 +358,28 @@ def receipt_analyze():
 def receipt_manual():
     """영수증 없이 직접 입력(OCR을 쓰지 않는 대안 경로)."""
     return render_review([], date.today().isoformat(), None)
+
+@app.route("/api/normalize-name", methods=["POST"])
+def normalize_name_api():
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return jsonify({
+            "error": "잘못된 요청 형식입니다."
+        }), 400
+
+    name = data.get("name")
+
+    if not isinstance(name, str):
+        return jsonify({
+            "error": "식재료명을 입력해 주세요."
+        }), 400
+
+    rules = load_normalization_rules()
+
+    result = normalize_manual_name(name, rules)
+
+    return jsonify(result)
 
 
 @app.route("/receipt/image/<filename>")
