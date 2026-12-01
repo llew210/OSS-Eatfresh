@@ -11,6 +11,7 @@ from src import recipes  # 김서현 님 코드: import해도 실행되는 부�
 from src.receipt_service import process_receipt
 from src.expiry import estimate_storage_check_date
 from src.ingredients import get_ingredients
+from src import cooking
 
 app = Flask(__name__)
 app.secret_key = "dev-key"  # flash 메시지에 필요 (나중에 .env로 이동)
@@ -394,16 +395,34 @@ def ingredient_list():
 def recipe_list():
     return render_template(
         "recipe_list.html",
-        recommended=build_recommendations(DUMMY_INGREDIENTS),
+        recommended=build_recommendations(get_ingredients()),
     )
 
 
 @app.route("/recipes/<recipe_name>")
 def recipe_detail(recipe_name):
-    recipe = recipes.get_recipe_view(recipe_name, DUMMY_INGREDIENTS)
+    recipe = recipes.get_recipe_view(recipe_name, get_ingredients())
     if recipe is None:
         abort(404)
     return render_template("recipe_detail.html", recipe=recipe)
+
+
+
+@app.route("/recipes/<recipe_name>/cook", methods=["POST"])
+def recipe_cook(recipe_name):
+    recipe = recipes.get_recipe_detail(recipe_name)
+    if recipe is None:
+        abort(404)
+
+    needs = recipes.make_needs(recipe, get_ingredients())
+    result = cooking.complete_cooking(needs)
+
+    if result["shortages"]:
+        lack = ", ".join(f"{s['name']} {s['lack']:g}{s['unit']}" for s in result["shortages"])
+        flash(f"{recipe_name} 완료! 부족해서 가진 만큼만 차감했어요. (부족: {lack})")
+    else:
+        flash(f"{recipe_name} 완료! 사용한 재료를 차감했어요.")
+    return redirect(url_for("recipe_list"))
 
 
 if __name__ == "__main__":
