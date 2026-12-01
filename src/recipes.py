@@ -213,6 +213,24 @@ def get_recipe_view(name, stock_rows):
         "can_cook": len(missing) == 0,
     }
 
+def make_needs(recipe, stock_rows):
+    needs = []
+    for item in recipe["ingredients"]:
+        name = item["name"]
+        amount = item["amount"]
+        unit = item["unit"]
+
+        for row in stock_rows:
+            if row["name"] == name:
+                converted = convert_amount(name, amount, unit, row["unit"])
+                if converted is not None:
+                    amount = round(converted, 2)
+                    unit = row["unit"]
+                break
+
+        needs.append({"name": name, "amount": amount, "unit": unit})
+    return needs
+
 #테스트용
 if __name__ == "__main__":
     urgent_items = ["계란","어묵","애호박"]
