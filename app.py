@@ -10,7 +10,7 @@ from flask import (Flask, abort, flash, redirect, render_template, request,
 from src import recipes  # 김서현 님 코드: import해도 실행되는 부분이 없어 바로 사용 가능
 from src.receipt_service import process_receipt
 from src.expiry import estimate_storage_check_date
-from src.ingredients import get_ingredients
+from src.ingredients import get_ingredients, save_ingredients
 from src import cooking
 
 app = Flask(__name__)
@@ -163,11 +163,6 @@ def run_ocr(image_path):
 
 # 기능을 통합할 때 함수만 바꾸면 안됨. (홈 화면은 아직 더미 데이터를 읽기 때문)
 # => home()이 src/ingredients.py의 ingredients.list_all() 함수로 재료를 읽고 SQLite INSERT로 교체
-def save_ingredients(items):
-    next_id = max((r["id"] for r in DUMMY_INGREDIENTS), default=0) + 1
-    for offset, item in enumerate(items):
-        DUMMY_INGREDIENTS.append({"id": next_id + offset, **item})
-
 
 # ------------------------------------------------------------
 # 영수증 화면 도우미
@@ -255,7 +250,7 @@ def render_review(items, purchase_date, image): #식재료 등록 화면을 만�
 def home():
     return render_template(
         "home.html",
-        expiring=get_expiring_soon(DUMMY_INGREDIENTS),
+        expiring=get_expiring_soon(get_ingredients()),
     )
 
 
