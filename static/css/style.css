@@ -180,3 +180,16 @@ h2 { font-size: 1.1rem; margin: 28px 0 12px; }
 .btn { display: inline-block; margin-top: 20px; padding: 12px 28px; border: 0; border-radius: 12px;
        background: var(--green); color: #fff; font-weight: 700; font-size: 1rem; cursor: pointer; }
 .btn:hover { opacity: 0.9; }
+
+/* 냉장고 수량 변경 */
+.fridge-head { display: flex; align-items: center; justify-content: space-between; }
+.fridge-toggle { font-size: 0.85rem; font-weight: 700; color: var(--green);
+                 padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: #fff; }
+.fridge-toggle:hover { border-color: var(--green); }
+.fridge-edit { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.fridge-edit form { margin: 0; }
+.fridge-step { width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 8px;
+               background: #fff; font-size: 1.1rem; cursor: pointer; }
+.fridge-step:hover { border-color: var(--green); }
+.fridge-delete { height: 32px; padding: 0 12px; border: 1px solid #f3c9c9; border-radius: 8px;
+                 background: #fff; color: var(--danger); font-weight: 700; cursor: pointer; }
