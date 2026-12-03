@@ -1,5 +1,7 @@
 import csv
 import re
+import unicodedata
+from difflib import SequenceMatcher
 from pathlib import Path
 
 project_dir = Path(__file__).resolve().parent.parent
@@ -22,6 +24,71 @@ def clean_name(name):
     name = re.sub(r"[^가-힣a-z0-9]","",name)
 
     return name
+
+def decompose_hangul(text):
+    return unicodedata.normalize("NFD", text)
+
+def calculate_name_similarity(text1, text2):
+
+    cleaned_text1 = clean_name(text1)
+    cleaned_text2 = clean_name(text2)
+
+    if not cleaned_text1 or not cleaned_text2:
+        return 0.0
+
+    decomposed_text1 = decompose_hangul(cleaned_text1)
+    decomposed_text2 = decompose_hangul(cleaned_text2)
+
+    similarity = SequenceMatcher(
+        None,
+        decomposed_text1,
+        decomposed_text2,
+        autojunk=False
+    ).ratio()
+
+    return similarity
+
+def find_best_keyword_match(product_name, keyword):
+
+    cleaned_name = clean_name(product_name)
+    cleaned_keyword = clean_name(keyword)
+
+    result = {
+        "matched_text": None,
+        "similarity": 0.0
+    }
+
+    if not cleaned_name or not cleaned_keyword:
+        return result
+
+    window_size = len(cleaned_keyword)
+
+    if len(cleaned_name) < window_size:
+
+        result["matched_text"] = cleaned_name
+
+        result["similarity"] = calculate_name_similarity(
+            cleaned_name,
+            cleaned_keyword
+        )
+
+        return result
+
+    for i in range(len(cleaned_name) - window_size + 1):
+
+        window = cleaned_name[i:i + window_size]
+
+        similarity = calculate_name_similarity(
+            window,
+            cleaned_keyword
+        )
+
+        if similarity > result["similarity"]:
+
+            result["matched_text"] = window
+            result["similarity"] = similarity
+
+    return result
 
 def normalize_product_name(product_name,rules):
 
@@ -81,8 +148,118 @@ def normalize_product_name(product_name,rules):
 
     return result
 
+def recommend_similar_names(
+    product_name,
+    rules,
+    min_similarity=0.65,
+    max_gap=0.10,
+    max_candidates=3
+):
+
+    cleaned_name = clean_name(product_name)
+
+    if not re.search(r"[가-힣]", cleaned_name):
+        return []
+
+    excluded_keywords = {"파인애플", "양파링"}
+
+    for excluded in excluded_keywords:
+        if excluded in cleaned_name:
+            return []
+
+    normalized = normalize_product_name(
+        product_name, rules
+    )
+
+    if normalized["standard_name"] is not None:
+        return []
+
+    best_by_name = {}
+
+    for rule in rules:
+
+        keyword = rule["keyword"]
+        standard_name = rule["standard_name"]
+
+        if len(clean_name(keyword)) < 2:
+            continue
+
+        match = find_best_keyword_match(
+            product_name,
+            keyword
+        )
+
+        similarity = match["similarity"]
+
+        if similarity < min_similarity:
+            continue
+
+        candidate = {
+            "standard_name": standard_name,
+            "unit": rule["unit"],
+            "matched_keyword": keyword,
+            "matched_text": match["matched_text"],
+            "similarity": similarity,
+            "needs_review": True
+        }
+
+        previous = best_by_name.get(standard_name)
+
+        if (
+            previous is None
+            or similarity > previous["similarity"]
+        ):
+            best_by_name[standard_name] = candidate
+
+    rankings = sorted(
+        best_by_name.values(),
+        key=lambda item: item["similarity"],
+        reverse=True
+    )
+
+    if not rankings:
+        return []
+
+    best_similarity = rankings[0]["similarity"]
+
+    candidates = []
+
+    for item in rankings:
+
+        if best_similarity - item["similarity"] <= max_gap:
+            candidates.append(item)
+
+    return candidates[:max_candidates]
+
+def correct_spec_text(product_name):
+
+    pattern = (
+        r"(?<![a-zA-Z0-9.,])"
+        r"([0-9OoIl]+(?:\.[0-9OoIl]+)?)"
+        r"(\s*(?:[kK][gG]|[gG]|구|입|개))"
+        r"(?![a-zA-Z0-9])"
+    )
+
+    translation = str.maketrans({
+        "O": "0",
+        "o": "0",
+        "I": "1",
+        "l": "1"
+    })
+
+    def replace_spec(match):
+
+        number = match.group(1)
+        unit = match.group(2)
+
+        corrected_number = number.translate(translation)
+
+        return corrected_number + unit
+
+    return re.sub(pattern, replace_spec, product_name)
+
 def extract_product_spec(product_name):
-    name = product_name.lower()
+    name =  correct_spec_text(product_name).lower()
 
     result = {
         "spec_quantity":None,
@@ -131,6 +308,79 @@ def extract_product_spec(product_name):
     result["spec_status"] = "valid"
 
     return result
+
+def resolve_product_spec(product_name, spec_candidates=None):
+
+    if spec_candidates is None:
+        spec_candidates = []
+
+    texts = [product_name] + spec_candidates
+
+    valid_specs = set()
+    invalid_found = False
+    ambiguous_found = False
+
+    for text in texts:
+
+        spec = extract_product_spec(text)
+
+        status = spec["spec_status"]
+
+        if status == "valid":
+
+            valid_specs.add((
+                spec["spec_quantity"],
+                spec["spec_unit"]
+            ))
+
+        elif status == "invalid":
+            invalid_found = True
+
+        elif status == "ambiguous":
+            ambiguous_found = True
+
+    result = {
+        "spec_quantity": None,
+        "spec_unit": None,
+        "spec_status": "missing"
+    }
+
+    if ambiguous_found or len(valid_specs) > 1:
+
+        result["spec_status"] = "ambiguous"
+        return result
+
+    if invalid_found:
+
+        result["spec_status"] = "invalid"
+        return result
+
+    if len(valid_specs) == 1:
+
+        quantity, unit = next(iter(valid_specs))
+
+        result["spec_quantity"] = quantity
+        result["spec_unit"] = unit
+        result["spec_status"] = "valid"
+
+    return result
+
+def resolve_all_product_specs(product):
+
+    product_name = product["product_name"]
+
+    name_candidates = product.get("name_candidates", [])
+
+    spec_candidates = product.get("spec_candidates", [])
+
+    all_candidates = name_candidates + spec_candidates
+
+    spec = resolve_product_spec(
+        product_name,
+        all_candidates
+    )
+
+    return spec
 
 def normalize_quantity(standard_name, standard_unit, purchase_quantity,spec):
 
@@ -183,7 +433,10 @@ def normalize_product(product,rules):
         product_name,rules
     )
 
-    spec = extract_product_spec(product_name)
+    spec = resolve_product_spec(
+        product_name,
+        product.get("spec_candidates", [])
+    )
 
     quantity_result = normalize_quantity(
         name_result["standard_name"],
@@ -206,6 +459,7 @@ def normalize_product(product,rules):
         "standard_name": name_result["standard_name"],
         "unit": name_result["unit"],
         "purchase_quantity":purchase_quantity,
+        "spec_candidates": product.get("spec_candidates",[]),
         "spec_quantity":spec["spec_quantity"],
         "spec_unit":spec["spec_unit"],
         "spec_status":spec["spec_status"],
@@ -235,7 +489,8 @@ def normalize_candidates(product, rules):
             **product,
             "raw_product_name": candidate,
             "product_name": candidate,
-            "name_candidates": []
+            "name_candidates": [],
+            "spec_candidates": []
         }
 
         result = normalize_product(candidate_product, rules)
@@ -248,6 +503,228 @@ def normalize_candidates(product, rules):
         })
 
     return candidates
+
+def recommend_product_candidates(
+    product,
+    rules,
+    min_similarity=0.65,
+    max_gap=0.10,
+    max_candidates=3
+):
+
+    product_name = product["product_name"]
+
+    normalized = normalize_product_name(
+        product_name,
+        rules
+    )
+
+    if normalized["standard_name"] is not None:
+        return []
+
+    names = [product_name] + product.get(
+        "name_candidates", []
+    )
+
+    seen = set()
+    best_by_name = {}
+
+    for name in names:
+
+        cleaned = clean_name(name)
+
+        if not cleaned or cleaned in seen:
+            continue
+
+        seen.add(cleaned)
+
+        candidates = recommend_similar_names(
+            name,
+            rules,
+            min_similarity=min_similarity,
+            max_gap=1.0,
+            max_candidates=len(rules)
+        )
+
+        for candidate in candidates:
+
+            standard_name = candidate["standard_name"]
+
+            candidate["source_product_name"] = name
+
+            previous = best_by_name.get(standard_name)
+
+            if (
+                previous is None
+                or candidate["similarity"] > previous["similarity"]
+            ):
+                best_by_name[standard_name] = candidate
+
+    rankings = sorted(
+        best_by_name.values(),
+        key=lambda item: item["similarity"],
+        reverse=True
+    )
+
+    if not rankings:
+        return []
+
+    best_similarity = rankings[0]["similarity"]
+
+    candidates = []
+
+    for item in rankings:
+
+        if best_similarity - item["similarity"] <= max_gap + 1e-9:
+            candidates.append(item)
+
+        candidates = candidates[:max_candidates]
+
+        spec = resolve_all_product_specs(product)
+
+        purchase_quantity = product.get("quantity")
+
+        for candidate in candidates:
+
+            quantity_result = normalize_quantity(
+                candidate["standard_name"],
+                candidate["unit"],
+                purchase_quantity,
+                spec
+            )
+
+            candidate["quantity"] = quantity_result["quantity"]
+            candidate["needs_review"] = True
+
+        return candidates
+
+def normalize_manual_name(
+    name,
+    rules,
+    min_similarity=0.65,
+    max_gap=0.10,
+    max_candidates=3
+):
+
+    input_name = name.strip()
+    cleaned_name = clean_name(input_name)
+
+    result = {
+        "input_name": input_name,
+        "standard_name": None,
+        "match_type": "unmatched",
+        "candidates": [],
+        "needs_review": False
+    }
+
+    if not cleaned_name:
+        result["match_type"] = "invalid"
+        return result
+
+    # 1. 완전 일치 검사
+    for rule in rules:
+
+        keyword = clean_name(rule["keyword"])
+
+        if cleaned_name == keyword:
+
+            result["standard_name"] = rule["standard_name"]
+            result["match_type"] = "exact"
+
+            return result
+
+    # 2. 기존 제외 키워드 검사
+    excluded_keywords = {"파인애플", "양파링"}
+
+    for excluded in excluded_keywords:
+
+        if excluded in cleaned_name:
+            return result
+
+    # 3. 부분 일치 및 유사도 후보 생성
+    best_by_name = {}
+
+    for rule in rules:
+
+        keyword = clean_name(rule["keyword"])
+
+        if len(keyword) < 2:
+            continue
+
+        standard_name = rule["standard_name"]
+
+        if keyword in cleaned_name:
+
+            match_type = "partial"
+            matched_text = keyword
+            similarity = 1.0
+
+        else:
+
+            match = find_best_keyword_match(
+                input_name,
+                rule["keyword"]
+            )
+
+            similarity = match["similarity"]
+            matched_text = match["matched_text"]
+            match_type = "similar"
+
+        if similarity < min_similarity:
+            continue
+
+        candidate = {
+            "standard_name": standard_name,
+            "matched_keyword": rule["keyword"],
+            "matched_text": matched_text,
+            "match_type": match_type,
+            "similarity": similarity,
+            "needs_review": True
+        }
+
+        previous = best_by_name.get(standard_name)
+
+        if (
+            previous is None
+            or similarity > previous["similarity"]
+            or (
+                similarity == previous["similarity"]
+                and match_type == "partial"
+                and previous["match_type"] != "partial"
+            )
+        ):
+            best_by_name[standard_name] = candidate
+
+    # 4. 후보 정렬
+    rankings = sorted(
+        best_by_name.values(),
+        key=lambda item: (
+            item["similarity"],
+            item["match_type"] == "partial"
+        ),
+        reverse=True
+    )
+
+    if not rankings:
+        return result
+
+    # 5. 최종 후보 선정
+    best_similarity = rankings[0]["similarity"]
+
+    candidates = []
+
+    for item in rankings:
+
+        if best_similarity - item["similarity"] <= max_gap + 1e-9:
+            candidates.append(item)
+
+    result["candidates"] = candidates[:max_candidates]
+
+    if result["candidates"]:
+        result["match_type"] = "recommended"
+        result["needs_review"] = True
+
+    return result
 
 if __name__ == "__main__":
     rules = load_normalization_rules()
