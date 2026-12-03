@@ -8,9 +8,13 @@
     {% for item in items %}
       <li>
         <span class="name">{{ item.name }}</span>
-        <span class="sub">{{ item.quantity }}{{ item.unit }} · {{ item.storage }}</span>
+        <span class="sub">{{ '%g' % item.quantity }}{{ item.unit }} · {{ item.storage }}</span>
         {% if item.d_day is none %}
           <span class="badge">기한 없음</span>
+        {% elif item.d_day < 0 %}
+          <span class="badge danger">기한 {{ item.d_day | abs }}일 지남</span>
+        {% elif item.d_day == 0 %}
+          <span class="badge danger">D-Day</span>
         {% else %}
           <span class="badge">D-{{ item.d_day }}</span>
         {% endif %}
