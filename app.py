@@ -10,7 +10,7 @@ from flask import (Flask, abort, flash, redirect, render_template, request,
 from src import recipes  # 김서현 님 코드: import해도 실행되는 부분이 없어 바로 사용 가능
 from src.receipt_service import process_receipt
 from src.expiry import estimate_storage_check_date
-from src.ingredients import get_ingredients, save_ingredients
+from src.ingredients import get_ingredients, save_ingredients, update_quantity, delete_ingredient
 from src import cooking
 
 app = Flask(__name__)
@@ -386,6 +386,28 @@ def ingredient_list():
     items = with_d_day(get_ingredients())
     return render_template("ingredient_list.html", items=items)
 
+@app.route("/ingredients/<int:ingredient_id>/update", methods=["POST"])
+def ingredient_update(ingredient_id):
+    try:
+        quantity = float(request.form.get("quantity", ""))
+    except ValueError:
+        flash("개수는 숫자로 입력해 주세요.")
+        return redirect(url_for("ingredient_list"))
+
+    if quantity < 0:
+        flash("개수는 0 이상이어야 해요.")
+        return redirect(url_for("ingredient_list"))
+
+    update_quantity(ingredient_id, quantity)
+    flash("개수를 수정했어요.")
+    return redirect(url_for("ingredient_list"))
+
+
+@app.route("/ingredients/<int:ingredient_id>/delete", methods=["POST"])
+def ingredient_delete(ingredient_id):
+    delete_ingredient(ingredient_id)
+    flash("재료를 삭제했어요.")
+    return redirect(url_for("ingredient_list"))
 
 @app.route("/recipes")
 def recipe_list():

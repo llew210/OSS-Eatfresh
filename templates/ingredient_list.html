@@ -18,6 +18,14 @@
         {% else %}
           <span class="badge">D-{{ item.d_day }}</span>
         {% endif %}
+                <form method="post" action="{{ url_for('ingredient_update', ingredient_id=item.id) }}">
+          <input type="number" name="quantity" value="{{ '%g' % item.quantity }}" min="0" step="any" style="width: 70px;">
+          <button type="submit">수정</button>
+        </form>
+        <form method="post" action="{{ url_for('ingredient_delete', ingredient_id=item.id) }}"
+              onsubmit="return confirm('{{ item.name }}을(를) 삭제할까요?');">
+          <button type="submit">삭제</button>
+        </form>
       </li>
     {% endfor %}
   </ul>
