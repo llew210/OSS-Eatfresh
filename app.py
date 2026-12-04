@@ -1,3 +1,4 @@
+import json
 import math
 import os
 import re
@@ -320,6 +321,10 @@ def valid_image_name(name): #업로드된 사진이 'IMAGE_NAME_RE'로 지정된
     return None
 
 
+def ocr_result_path(image):  # OCR 결과를 임시 보관하는 파일 (uploads/ 는 .gitignore 대상)
+    return os.path.join(UPLOAD_DIR, image + ".json")
+
+
 def render_review(items, purchase_date, image): #식재료 등록 화면을 만드는 호출을 한 곳에 모음 (render_template => receipt_review.html )
     return render_template("receipt_review.html", items=items,
                            purchase_date=purchase_date or "", image=image,
@@ -362,8 +367,22 @@ def receipt_analyze():
     items = [ocr_product_to_item(p) for p in result["products"]]
     if not result["purchase_date"]: #구매일이 없으면 flash 메세지로 안내
         flash("영수증에서 구매일을 읽지 못했어요. 구매일을 직접 입력해 주세요.")
-    return render_review(items, result["purchase_date"], filename) #render_review로 바로 화면을 그림 => 결과를 redirect하지 않고 바로 렌더링한 이유는 결과를 보관할 곳이 없기 때문임
-# 새로 고침하면 사진이 다시 전송되는 애로사항 발생
+
+    # PRG: 결과를 저장해 두고 GET 주소로 이동 -> 새로고침해도 OCR을 다시 하지 않음
+    with open(ocr_result_path(filename), "w", encoding="utf-8") as f:
+        json.dump({"items": items, "purchase_date": result["purchase_date"]}, f, ensure_ascii=False)
+    return redirect(url_for("receipt_review", image=filename))
+
+
+@app.route("/receipt/review/<image>")
+def receipt_review(image):
+    if not valid_image_name(image) or not os.path.isfile(ocr_result_path(image)):
+        flash("인식 결과를 찾을 수 없어요. 이미 등록했다면 냉장고에서 확인해 주세요.")
+        return redirect(url_for("receipt"))
+
+    with open(ocr_result_path(image), encoding="utf-8") as f:
+        data = json.load(f)
+    return render_review(data["items"], data["purchase_date"], image)
 
 @app.route("/receipt/manual") #OCR없이 빈 목록과 오늘 날짜로 확인 화면을 설계함
 #'OCR'이 불명확하면 직접 입력' 요구사항의 대안 경로 - ??
@@ -479,18 +498,18 @@ def receipt_save():
 
     # 영수증 사진은 개인정보가 있을 수 있으므로 저장이 끝나면 지운다
     if image:
-        try:
-            os.remove(os.path.join(UPLOAD_DIR, image))
-        except OSError:
-            pass
+        for path in (os.path.join(UPLOAD_DIR, image), ocr_result_path(image)):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
 
     message = f"재료 {len(clean)}개를 등록했어요."
     if estimated:
         message += f" (소비기한 자동 추정 {estimated}개)"
     flash(message)
-    # 직접 입력 저장에 성공했을 때만 임시 저장을 지우도록 표시 (None이면 주소에 안 붙음)
-    clear_draft = None if request.form.get("image") else 1
-    return redirect(url_for("home", clear_draft=clear_draft))
+    # 저장에 성공했으니 어떤 임시 저장을 지울지 알려 줌
+    return redirect(url_for("home", clear_draft=image or "manual"))
 
 
 @app.errorhandler(413)
