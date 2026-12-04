@@ -488,7 +488,9 @@ def receipt_save():
     if estimated:
         message += f" (소비기한 자동 추정 {estimated}개)"
     flash(message)
-    return redirect(url_for("home"))
+    # 직접 입력 저장에 성공했을 때만 임시 저장을 지우도록 표시 (None이면 주소에 안 붙음)
+    clear_draft = None if request.form.get("image") else 1
+    return redirect(url_for("home", clear_draft=clear_draft))
 
 
 @app.errorhandler(413)
