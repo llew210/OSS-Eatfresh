@@ -1,0 +1,40 @@
+ingredient_name,package_quantity,unit,source,source_url,status,notes
+두부,300,g,국내 판매 상품 비교,https://emart.ssg.com/item/itemView.ssg?itemId=1000394544594,available,앞서 선정한 300g 참고값이며 사용자 확인 필요
+애호박,250,g,기존 unit_conversion.json,,pending,낱개 중량 참고값으로 포장 규격 추가 검증 필요
+감자,,g,,,unavailable,낱개 및 봉지 판매 규격 차이
+양파,,g,,,unavailable,낱개 및 묶음 판매 규격 차이
+파,,g,,,unavailable,낱개 및 단 묶음 규격 차이
+청양고추,,개,,,unavailable,포장별 포함 개수 차이
+된장,500,g,SSG 상품 5종 비교,https://www.ssg.com/search.ssg?query=된장,available,5종 중 3종이 500g이며 사용자 확인 필요
+고춧가루,,g,이마트몰 상품 5종 비교,https://emart.ssg.com/search.ssg?query=고춧가루,unavailable,상품별 포장 중량 편차가 큼
+다진마늘,200,g,조사 후보값,,pending,판매 상품 비교 필요
+멸치,,g,,,unavailable,종류 및 포장 중량 차이
+계란,,개,,,unavailable,포장별 포함 개수 차이
+부침가루,1000,g,이마트몰 상품 5종 비교,https://emart.ssg.com/disp/category.ssg?dispCtgId=6000215323,available,5종 중 3종이 1000g이며 사용자 확인 필요
+당근,,g,,,unavailable,낱개 및 봉지 판매 규격 차이
+배추,,g,,,unavailable,포기별 중량 및 판매 형태 차이
+표고버섯,100,g,조사 후보값,,pending,판매 상품 비교 필요
+팽이버섯,150,g,SSG 판매 상품 3종 비교,https://www.ssg.com/item/itemView.ssg?itemId=1000580604979,available,봉지당 150g 확인. 묶음 판매 여부 사용자 확인 필요
+토마토,,g,,,unavailable,낱개 및 묶음 판매 규격 차이
+케첩,,g,이마트 판매 상품 비교,https://m.ssg.com/disp/theme/category.ssg?dispCtgId=6000223663,unavailable,285g 및 310g 및 567g 등 규격 차이
+올리고당,1200,g,이마트몰 판매 상품 5종 비교,https://emart.ssg.com/search.ssg?query=요리올리고당,available,비교 상품 5종 중 4종이 1200g이며 실제 규격 사용자 확인 필요
+시금치,200,g,기존 unit_conversion.json,,pending,판매 포장 규격 추가 검증 필요
+참기름,,g,,,unavailable,mL 판매 규격을 g으로 환산할 근거 필요
+깨,200,g,이마트몰 상품 5종 비교,https://emart.ssg.com/search.ssg?query=볶음참깨,available,5종 중 4종이 200g이며 사용자 확인 필요
+밥,210,g,조사 후보값,,pending,즉석밥 판매 상품 비교 필요
+참치캔,,개,한국소비자원 참가격,https://www.price.go.kr/tprice/portal/pricenews/pricereport/priceReportList.do?inspectDay=09&inspectMonth=10&inspectYear=2026,unavailable,낱개 및 4캔 묶음 상품 확인
+마요네즈,300,g,SSG 상품 5종 비교,https://www.ssg.com/search.ssg?query=마요네즈,available,5종 중 3종이 300g이며 사용자 확인 필요
+김,,개,,,unavailable,봉지별 포함 개수 및 장수 차이
+칼국수라면,,개,,,unavailable,생면 및 라면 상품 규격 차이
+어묵,,g,한국소비자원 참가격,https://www.price.go.kr/tprice/portal/pricenews/pricereport/priceReportList.do?inspectDay=09&inspectMonth=10&inspectYear=2026,unavailable,200g 및 300g 및 336g 및 400g 확인
+단무지,400,g,기존 unit_conversion.json,,pending,판매 포장 규격 추가 검증 필요
+우엉,150,g,기존 unit_conversion.json,,pending,판매 포장 규격 추가 검증 필요
+깻잎,,g,,,unavailable,묶음별 장수 및 중량 차이
+햄,300,g,이마트 판매 상품 정보,https://emart.ssg.com/disp/theme/category.ssg?dispCtgId=6000224133,pending,300g 상품 확인 및 추가 상품 비교 필요
+딸기,,g,,,unavailable,팩별 중량 차이
+키위,,g,,,unavailable,낱개 및 묶음 판매 규격 차이
+귤,,g,,,unavailable,봉지 및 박스 판매 규격 차이
+컵라면,1,개,기존 normalizer.py,,existing,기존 구매 수량 처리 방식 유지
+라면,1,개,기존 normalizer.py,,existing,기존 구매 수량 처리 방식 유지
+콜라,1,개,기존 normalizer.py,,existing,기존 구매 수량 처리 방식 유지
+찹쌀,,g,SSG 상품 5종 비교,https://www.ssg.com/disp/category.ssg?ctgId=6000093359,unavailable,판매 중량이 1kg부터 10kg까지 다양함

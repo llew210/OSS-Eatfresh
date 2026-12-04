@@ -10,9 +10,12 @@
   <input type="hidden" name="confirmed" value="{{ 1 if item.confirmed else 0 }}">
   <input type="hidden" name="conf" value="{{ item.confidence_pct if item.confidence_pct is not none else '' }}">
   <input type="hidden" name="raw_product_name" value="{{ item.raw_product_name}}">
+  <input type="hidden" name="quantity_basis" value="{{ item.quantity_basis or 'unknown' }}">
 
   <div class="item-head">
-    {% if item.low_confidence %}
+    {% if item.quantity_basis == 'package_reference' %}
+      <span class="badge warn">확인 필요 · 기본 규격 추정</span>
+    {% elif item.low_confidence %}
       <span class="badge warn">확인 필요 · 신뢰도 {{ item.confidence_pct }}%</span>
     {% elif item.confidence_pct is not none %}
       <span class="badge ok">신뢰도 {{ item.confidence_pct }}%</span>
@@ -32,7 +35,7 @@
     </label>
     <label class="field f-qty">수량
       <input type="number" name="quantity" min="0" step="any" inputmode="decimal"
-             value="{{ item.quantity if item.quantity is not none else '' }}" required>
+       value="{{ item.quantity if item.quantity is not none else '' }}" required>
     </label>
     <label class="field f-unit">단위
       <select name="unit">
@@ -55,7 +58,8 @@
           data-raw-name="{{ c.raw_product_name }}"
           data-name="{{ c.standard_name or '' }}"
           data-quantity="{{ c.quantity if c.quantity is not none else '' }}"
-          data-unit="{{ c.unit or '개' }}">
+          data-unit="{{ c.unit or '개' }}"
+          data-quantity-basis="{{ c.quantity_basis or 'unknown' }}">
 
     {% if c.standard_name %}
       {{ c.standard_name }}
@@ -83,6 +87,11 @@
      style="display: none;"
      aria-live="polite">
 </div>
+
+  <p class="sub quantity-estimate"
+     {% if item.quantity_basis != 'package_reference' %}hidden{% endif %}>
+    기본 포장 규격으로 추정된 수량입니다. 실제 상품의 수량을 확인해 주세요.
+  </p>
 
   {% if item.low_confidence %}
   <label class="confirm">
