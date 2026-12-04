@@ -281,6 +281,46 @@ def correct_spec_text(product_name):
 
     return re.sub(pattern, replace_spec, product_name)
 
+def recover_weight_spec(product_name):
+
+    pattern = (
+        r"(?<=[가-힣)])\s*"
+        r"([0-9OoIl]{2,3})"
+        r"[89]"
+        r"(?:\s*[*x×]\s*(\d+))?"
+        r"(?![a-zA-Z0-9.*×])"
+    )
+
+    translation = str.maketrans({
+        "O": "0",
+        "o": "0",
+        "I": "1",
+        "l": "1"
+    })
+
+    matches = list(re.finditer(pattern, product_name))
+
+    if len(matches) != 1:
+        return None
+
+    match = matches[0]
+
+    quantity = int(
+        match.group(1).translate(translation)
+    )
+
+    multiplier = int(match.group(2) or 1)
+
+    if quantity <= 0 or multiplier <= 0:
+        return None
+
+    return {
+        "spec_quantity": quantity * multiplier,
+        "spec_unit": "g",
+        "spec_status": "valid",
+        "spec_corrected": True
+    }
+
 def extract_product_spec(product_name):
     name =  correct_spec_text(product_name).lower()
 
@@ -388,7 +428,7 @@ def resolve_product_spec(product_name, spec_candidates=None):
 
     return result
 
-def resolve_all_product_specs(product):
+def resolve_all_product_specs(product, standard_unit=None):
 
     product_name = product["product_name"]
 
@@ -403,12 +443,47 @@ def resolve_all_product_specs(product):
         all_candidates
     )
 
+    if spec["spec_status"] != "missing":
+        return spec
+
+    if standard_unit != "g":
+        return spec
+
+    recovered_specs = set()
+
+    for text in [product_name] + all_candidates:
+
+        recovered = recover_weight_spec(text)
+
+        if recovered is not None:
+
+            recovered_specs.add(
+                recovered["spec_quantity"]
+            )
+
+    if len(recovered_specs) > 1:
+
+        spec["spec_status"] = "ambiguous"
+
+        return spec
+
+    if len(recovered_specs) == 1:
+
+        spec["spec_quantity"] = next(
+            iter(recovered_specs)
+        )
+
+        spec["spec_unit"] = "g"
+        spec["spec_status"] = "valid"
+        spec["spec_corrected"] = True
+
     return spec
 
 def normalize_quantity(standard_name, standard_unit, purchase_quantity,spec):
 
     result = {
         "quantity":None,
+        "unit": standard_unit,
         "needs_review": True,
         "quantity_basis": "unknown"
     }
@@ -435,7 +510,11 @@ def normalize_quantity(standard_name, standard_unit, purchase_quantity,spec):
             return result
 
         result["quantity"] = spec_quantity * purchase_quantity
-        result["needs_review"] = False
+
+        result["needs_review"] = spec.get(
+            "spec_corrected", False
+        )
+
         result["quantity_basis"] = "ocr_spec"
 
         return result
@@ -459,13 +538,30 @@ def normalize_quantity(standard_name, standard_unit, purchase_quantity,spec):
 
                 return result
     
-    package_items = {"콜라","라면","컵라면","김"}
+    package_items = {
+        "콜라", "라면", "컵라면", "김"
+    }
 
-    if spec_status == "missing" and standard_unit == "개" and standard_name in package_items:
-        result["quantity"] = purchase_quantity
-        result["quantity_basis"] = "purchase_count"
+    convertible_package_items = {
+        "감자", "양파", "파", "당근",
+        "토마토", "어묵", "우엉"
+    }
 
-        return result
+    if spec_status == "missing":
+
+        if (
+            standard_unit == "개"
+            and standard_name in package_items
+        ) or (
+            standard_unit == "g"
+            and standard_name in convertible_package_items
+        ):
+            result["quantity"] = purchase_quantity
+            result["unit"] = "개"
+            result["quantity_basis"] = "purchase_count"
+            result["needs_review"] = True
+
+            return result
 
     return result
 
@@ -478,7 +574,10 @@ def normalize_product(product,rules):
         product_name,rules
     )
 
-    spec = resolve_all_product_specs(product)
+    spec = resolve_all_product_specs(
+        product,
+        name_result["unit"]
+    )
 
     quantity_result = normalize_quantity(
         name_result["standard_name"],
@@ -499,7 +598,7 @@ def normalize_product(product,rules):
         ),
         "product_name": product_name,
         "standard_name": name_result["standard_name"],
-        "unit": name_result["unit"],
+        "unit": quantity_result["unit"],
         "purchase_quantity":purchase_quantity,
         "spec_candidates": product.get("spec_candidates",[]),
         "spec_quantity":spec["spec_quantity"],
@@ -626,11 +725,14 @@ def recommend_product_candidates(
 
     candidates = candidates[:max_candidates]
 
-    spec = resolve_all_product_specs(product)
-
     purchase_quantity = product.get("quantity")
 
     for candidate in candidates:
+
+        spec = resolve_all_product_specs(
+            product,
+            candidate["unit"]
+        )
 
         quantity_result = normalize_quantity(
             candidate["standard_name"],
@@ -640,6 +742,7 @@ def recommend_product_candidates(
         )
 
         candidate["quantity"] = quantity_result["quantity"]
+        candidate["unit"] = quantity_result["unit"]
         candidate["quantity_basis"] = quantity_result["quantity_basis"]
         candidate["needs_review"] = True
 

@@ -36,6 +36,21 @@
   const normalizationRequests = new WeakMap();
   const normalizingRows = new Set();
 
+  function validateQuantity(input) {
+    const value = input.value.trim();
+
+    const valid =
+      /^\d+(?:\.\d+)?$/.test(value) &&
+      Number.isFinite(Number(value)) &&
+      Number(value) > 0;
+
+    input.setCustomValidity(
+      valid ? '' : '0보다 큰 숫자를 입력해 주세요.'
+    );
+
+    return valid;
+  }
+
   function pendingCount() {
     return Array.from(list.querySelectorAll('.item')).filter(function (li) {
       return li.dataset.low === '1' && li.querySelector('[name=confirmed]').value !== '1';
@@ -47,7 +62,10 @@
   const pending = pendingCount();
   const normalizing = normalizingRows.size;
 
-  saveBtn.disabled = pending > 0 || normalizing > 0;
+  saveBtn.disabled =
+    rows === 0 ||
+    pending > 0 ||
+    normalizing > 0;
 
   status.classList.toggle('warn', pending > 0);
 
@@ -66,36 +84,80 @@
   }
 }
 
+function updateBadge(li) {
+  const badge = li.querySelector('.item-head .badge');
+  const basis = li.querySelector('[name=quantity_basis]').value;
+  const conf = li.querySelector('[name=conf]').value;
+  const confirmed =
+    li.querySelector('[name=confirmed]').value === '1';
+
+  if (!badge) return;
+
+  if (li.dataset.low === '1' && confirmed) {
+    badge.className = 'badge ok';
+    badge.textContent = '사용자 확인 완료';
+
+  } else if (basis === 'package_reference') {
+    badge.className = 'badge warn';
+    badge.textContent = '확인 필요 · 기본 규격 추정';
+
+  } else if (basis === 'purchase_count') {
+    badge.className = 'badge warn';
+    badge.textContent = '확인 필요 · 구매 개수 기준';
+
+  } else if (li.dataset.low === '1') {
+    badge.className = 'badge warn';
+    badge.textContent = conf
+      ? '확인 필요 · 신뢰도 ' + conf + '%'
+      : '확인 필요';
+
+  } else if (conf) {
+    badge.className = 'badge ok';
+    badge.textContent = '신뢰도 ' + conf + '%';
+
+  } else {
+    badge.className = 'badge muted';
+    badge.textContent = '직접 입력';
+  }
+}
+
   function setConfirmed(li, on) {
     li.querySelector('[name=confirmed]').value = on ? '1' : '0';
     li.classList.toggle('confirmed', on);
+
     const box = li.querySelector('.confirm-box');
     if (box) box.checked = on;
+
+    updateBadge(li);
   }
 
   function setQuantityBasis(li, basis) {
     const basisInput = li.querySelector('[name=quantity_basis]');
     const notice = li.querySelector('.quantity-estimate');
-    const badge = li.querySelector('.item-head .badge');
-    const conf = li.querySelector('[name=conf]').value;
 
     basisInput.value = basis;
 
     const estimated = basis === 'package_reference';
+    const purchaseCount = basis === 'purchase_count';
+    const requiresReview = estimated || purchaseCount;
 
     if (notice) {
-      notice.hidden = !estimated;
+      notice.hidden = !requiresReview;
+
+      if (purchaseCount) {
+        notice.textContent =
+          '구매한 상품의 개수입니다. 실제 식재료의 수량과 단위를 확인해 주세요.';
+
+      } else if (estimated) {
+        notice.textContent =
+          '기본 포장 규격으로 추정된 수량입니다. 실제 상품의 수량을 확인해 주세요.';
+      }
     }
 
-    if (estimated) {
+    if (requiresReview) {
       li.dataset.low = '1';
       li.querySelector('[name=low]').value = '1';
       li.classList.add('needs-check');
-
-      if (badge) {
-        badge.className = 'badge warn';
-        badge.textContent = '확인 필요 · 기본 규격 추정';
-      }
 
       if (!li.querySelector('.confirm-box')) {
         const label = document.createElement('label');
@@ -107,30 +169,18 @@
 
         label.appendChild(checkbox);
         label.appendChild(
-          document.createTextNode(' 재료명과 수량이 맞는지 확인했어요')
+          document.createTextNode(
+            ' 재료명과 수량이 맞는지 확인했어요'
+          )
         );
 
         li.appendChild(label);
       }
 
       setConfirmed(li, false);
-
-    } else if (badge) {
-      if (li.dataset.low === '1') {
-        badge.className = 'badge warn';
-        badge.textContent = conf
-          ? '확인 필요 · 신뢰도 ' + conf + '%'
-          : '확인 필요';
-
-      } else if (conf) {
-        badge.className = 'badge ok';
-        badge.textContent = '신뢰도 ' + conf + '%';
-
-      } else {
-        badge.className = 'badge muted';
-        badge.textContent = '직접 입력';
-      }
     }
+
+    updateBadge(li);
   }
 
   function clearManualCandidates(li) {
@@ -334,6 +384,8 @@
 
     setConfirmed(li, item.confirmed === '1');
 
+    validateQuantity(li.querySelector('[name=quantity]'));
+
     return li;
   }
 
@@ -363,12 +415,18 @@
   list.addEventListener('input', function (e) {
     const li = e.target.closest('.item');
 
-    if (!li || e.target.name !== 'name') return;
+    if (!li) return;
 
-    invalidateNormalization(li);
+    if (e.target.name === 'quantity') {
+      validateQuantity(e.target);
+    }
+
+    if (e.target.name === 'name') {
+      invalidateNormalization(li);
+    }
 
     refresh();
-  });
+});
 
   list.addEventListener('change', function (e) {
     const li = e.target.closest('.item');
@@ -394,7 +452,10 @@
 
     } else if (e.target.name === 'name') {
 
-      if (basis === 'package_reference') {
+      if (
+        basis === 'package_reference' ||
+        basis === 'purchase_count'
+      ) {
         setConfirmed(li, false);
 
       } else if (li.dataset.low === '1') {
@@ -430,8 +491,11 @@
 
       if (button.dataset.candidateType !== 'manual') {
 
-        li.querySelector('[name=quantity]').value =
-          button.dataset.quantity;
+        const quantityInput = li.querySelector('[name=quantity]');
+
+        quantityInput.value = button.dataset.quantity;
+
+        validateQuantity(quantityInput);
 
         li.querySelector('[name=unit]').value =
           button.dataset.unit;
@@ -459,12 +523,43 @@
   list.addEventListener('click', saveDraft);  // 품목 삭제, 추천 후보 선택
   document.getElementById('add-row').addEventListener('click', saveDraft);
 
-  form.addEventListener('submit', function (e) {
+  form.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
 
+    if (e.isComposing || e.keyCode === 229) return;
+
+    if (e.target.tagName === 'INPUT' &&
+        e.target.type !== 'checkbox') {
+      e.preventDefault();
+
+      if (e.target.name === 'name') {
+        e.target.blur();
+      }
+    }
+  });
+
+  form.addEventListener('submit', function (e) {
     const active = document.activeElement;
 
     if (active && active.name === 'name' && list.contains(active)) {
       active.blur();
+    }
+
+    const quantityInputs =
+      list.querySelectorAll('[name=quantity]');
+
+    let quantitiesValid = true;
+
+    for (const input of quantityInputs) {
+      if (!validateQuantity(input)) {
+        quantitiesValid = false;
+      }
+    }
+
+    if (!quantitiesValid) {
+      e.preventDefault();
+      form.reportValidity();
+      return;
     }
 
     if (
@@ -473,12 +568,11 @@
       list.querySelectorAll('.item').length === 0
     ) {
       e.preventDefault();
-
       refresh();
     }
   });
 
     restoreDraft();
-    if (list.querySelectorAll('.item').length === 0) addRow();
-    refresh();
-  })();
+  if (list.querySelectorAll('.item').length === 0) addRow();
+  refresh();
+})();

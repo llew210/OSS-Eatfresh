@@ -39,6 +39,110 @@ def extract_prices(line):
 
     return prices
 
+def recover_price_candidates(lines, price_candidates):
+
+    if len(price_candidates) != 1:
+        return price_candidates
+
+    known_price = price_candidates[0]
+
+    translation = str.maketrans({
+        "O": "0",
+        "o": "0",
+        "C": "0",
+        "c": "0",
+        "G": "9",
+        "g": "9"
+    })
+
+    recovered = []
+
+    for line in lines:
+
+        if (
+            any(word in line for word in ["할인", "합인", "특매"])
+            or re.search(r"-\s*\d", line)
+        ):
+            continue
+
+        for token in line.split():
+
+            token = token.rstrip(")#")
+
+            if not re.fullmatch(
+                r"\d{1,3}(?:,[0-9OoCcGg]{3})+[0-9]",
+                token
+            ):
+                continue
+
+            corrected = token[:-1].translate(translation)
+
+            candidate = int(corrected.replace(",", ""))
+
+            if candidate == known_price:
+                recovered.append(candidate)
+
+    if len(recovered) == 1:
+        return [known_price, recovered[0]]
+
+    return price_candidates
+
+def recover_group_prices(product_groups):
+
+    for i in range(1, len(product_groups)):
+
+        previous = product_groups[i - 1]
+        current = product_groups[i]
+
+        previous_prices = []
+
+        for line in previous["lines"]:
+
+            if (
+                any(word in line for word in ["할인", "합인", "특매"])
+                or re.search(r"-\s*\d", line)
+            ):
+                continue
+
+            previous_prices.extend(extract_prices(line))
+
+        if previous_prices:
+            continue
+
+        first_line = current["lines"][0]
+        first_prices = extract_prices(first_line)
+
+        if len(first_prices) != 2:
+            continue
+
+        if first_prices[0] != first_prices[1]:
+            continue
+
+        current_prices = []
+
+        for line in current["lines"][1:]:
+
+            if (
+                any(word in line for word in ["할인", "합인", "특매"])
+                or re.search(r"-\s*\d", line)
+            ):
+                continue
+
+            current_prices.extend(extract_prices(line))
+
+        if len(current_prices) != 2:
+            continue
+
+        if current_prices[0] != current_prices[1]:
+            continue
+
+        if first_prices[0] == current_prices[0]:
+            continue
+
+        previous["recovered_prices"] = first_prices
+        previous["group_price_recovered"] = True
+        current["group_price_recovered"] = True
+
 def clean_product_name(text):
     text = text.lstrip("'\"")
     text = re.sub(r"^\d{3}\s*","",text)
@@ -307,6 +411,8 @@ def analyze_receipt(image_path):
     if current_group is not None:
         product_groups.append(current_group)
 
+    recover_group_prices(product_groups)
+
     print("\n--상품 정보 자동 추출")
 
     products = []
@@ -341,6 +447,22 @@ def analyze_receipt(image_path):
                 continue
 
             price_candidates.extend(extract_prices(line))
+
+        if not price_candidates:
+            price_candidates = group.get(
+                "recovered_prices", []
+            ).copy()
+
+        original_price_candidates = price_candidates.copy()
+
+        price_candidates = recover_price_candidates(
+            lines[1:],
+            price_candidates
+        )
+
+        price_recovered = (
+            price_candidates != original_price_candidates
+        )
 
         unit_price = None
         total_price = None
@@ -428,7 +550,9 @@ def analyze_receipt(image_path):
             or quantity is None
             or not product_name.strip()
             or len(name_candidates) > 1
-        )    
+            or price_recovered
+            or group.get("group_price_recovered", False)
+        )
 
         product = {
             "product_no": group["product_no"],
