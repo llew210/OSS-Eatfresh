@@ -2,6 +2,13 @@
 {% block title %}홈 · EatFresh{% endblock %}
 
 {% block content %}
+{% if request.args.get('clear_draft') %}
+<script>
+  sessionStorage.removeItem('eatfresh:manual-draft');
+  history.replaceState(null, '', "{{ url_for('home') }}");  // 주소의 ?clear_draft=1 제거
+</script>
+{% endif %}
+
 <section class="hero">
   <h1>EatFresh</h1>
   <p>냉장고 속 재료로<br>지금 만들 수 있는 요리를 추천해요!</p>
