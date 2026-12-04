@@ -245,6 +245,7 @@
 
       } else if (result.match_type === 'recommended') {
         showManualCandidates(li, result.candidates);
+        saveDraft();  // 후보 버튼은 서버 응답 뒤에 생기므로 직접 저장
       }
 
     } catch (error) {
@@ -263,20 +264,24 @@
   }
 
 
-  const DRAFT_KEY = 'eatfresh:manual-draft';
-  const DRAFT_FIELDS = ['name', 'quantity', 'unit', 'expiry_date', 'quantity_basis'];
-  const isManual = !form.querySelector('[name=image]').value;  // 영수증 사진이 없으면 직접 입력
+  // ---------- 입력 임시 저장 (sessionStorage): 직접 입력 + 영수증 확인 화면 ----------
+  const imageName = form.querySelector('[name=image]').value;
+  const DRAFT_KEY = 'eatfresh:draft:' + (imageName || 'manual');  // 영수증마다 따로 저장
+  const DRAFT_FIELDS = ['name', 'quantity', 'unit', 'expiry_date', 'quantity_basis',
+    'low', 'confirmed', 'conf', 'raw_product_name'];
   const purchaseInput = form.querySelector('[name=purchase_date]');
 
   function saveDraft() {
-    if (!isManual) return;
-
     const items = Array.from(list.querySelectorAll('.item')).map(function (li) {
       const item = {};
 
       DRAFT_FIELDS.forEach(function (field) {
         item[field] = li.querySelector('[name=' + field + ']').value;
       });
+
+      const chips = li.querySelector('.candidates:not(.manual-candidates)');
+      item.chips = chips ? chips.outerHTML : '';  // OCR 추천 후보 버튼
+      item.manualChips = li.querySelector('.manual-candidates').innerHTML.trim();  // 직접 입력 추천 후보
 
       return item;
     });
@@ -291,9 +296,48 @@
     }
   }
 
-  function restoreDraft() {
-    if (!isManual) return;
+  function buildRow(item) {
+    const li = template.content.firstElementChild.cloneNode(true);
 
+    DRAFT_FIELDS.forEach(function (field) {
+      li.querySelector('[name=' + field + ']').value = item[field];
+    });
+
+    if (item.raw_product_name) {
+      const raw = document.createElement('p');
+      raw.className = 'sub';
+      raw.textContent = '원본 상품명: ' + item.raw_product_name;
+      li.querySelector('.item-head').after(raw);
+    }
+
+    if (item.chips) {
+      li.querySelector('.manual-candidates').insertAdjacentHTML('beforebegin', item.chips);
+    }
+
+    if (item.manualChips) {
+      const area = li.querySelector('.manual-candidates');
+      area.innerHTML = item.manualChips;
+      area.style.display = 'flex';
+    }
+
+    // 배지, 확인 체크박스 상태 되살리기
+    li.dataset.low = item.low;
+    li.classList.toggle('needs-check', item.low === '1');
+    setQuantityBasis(li, item.quantity_basis);
+
+    if (item.low === '1' && !li.querySelector('.confirm-box')) {
+      const label = document.createElement('label');
+      label.className = 'confirm';
+      label.innerHTML = '<input type="checkbox" class="confirm-box"> 재료명과 수량이 맞는지 확인했어요';
+      li.appendChild(label);
+    }
+
+    setConfirmed(li, item.confirmed === '1');
+
+    return li;
+  }
+
+  function restoreDraft() {
     let draft;
 
     try {
@@ -306,17 +350,7 @@
     if (!draft || !Array.isArray(draft.items)) return;
 
     purchaseInput.value = draft.purchase_date;
-    list.replaceChildren();
-
-    draft.items.forEach(function (item) {
-      const li = template.content.firstElementChild.cloneNode(true);
-
-      DRAFT_FIELDS.forEach(function (field) {
-        li.querySelector('[name=' + field + ']').value = item[field];
-      });
-
-      list.appendChild(li);
-    });
+    list.replaceChildren(...draft.items.map(buildRow));
   }
 
   function addRow() {
