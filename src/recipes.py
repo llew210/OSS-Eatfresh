@@ -41,6 +41,8 @@ def have_rate(recipe, my_items):
     return count / total
 
 def recommend(urgent_items, my_items):
+    if not my_items:      
+        return []
     result = sorted(
         recipes,
         key=lambda r: (count_urgent(r, urgent_items), have_rate(r, my_items)),
