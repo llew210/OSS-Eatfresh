@@ -35,6 +35,8 @@
   const template = document.getElementById('row-template');
   const saveBtn = document.getElementById('save-btn');
   const status = document.getElementById('save-status');
+  const normalizationRequests = new WeakMap();
+  const normalizingRows = new Set();
 
   function pendingCount() {
     return Array.from(list.querySelectorAll('.item')).filter(function (li) {
@@ -43,24 +45,162 @@
   }
 
   function refresh() {
-    const rows = list.querySelectorAll('.item').length;
-    const pending = pendingCount();
-    saveBtn.disabled = pending > 0;
-    status.classList.toggle('warn', pending > 0);
-    if (rows === 0) {
-      status.textContent = '등록할 품목이 없어요. 품목을 추가해 주세요.';
-    } else if (pending > 0) {
-      status.textContent = '확인이 필요한 품목 ' + pending + '개가 남아 있어요.';
-    } else {
-      status.textContent = '모든 품목을 확인했어요.';
-    }
+  const rows = list.querySelectorAll('.item').length;
+  const pending = pendingCount();
+  const normalizing = normalizingRows.size;
+
+  saveBtn.disabled = pending > 0 || normalizing > 0;
+
+  status.classList.toggle('warn', pending > 0);
+
+  if (rows === 0) {
+    status.textContent = '등록할 품목이 없어요. 품목을 추가해 주세요.';
+
+  } else if (normalizing > 0) {
+    status.textContent = '식재료명을 확인하고 있어요.';
+
+  } else if (pending > 0) {
+    status.textContent =
+      '확인이 필요한 품목 ' + pending + '개가 남아 있어요.';
+
+  } else {
+    status.textContent = '모든 품목을 확인했어요.';
   }
+}
 
   function setConfirmed(li, on) {
     li.querySelector('[name=confirmed]').value = on ? '1' : '0';
     li.classList.toggle('confirmed', on);
     const box = li.querySelector('.confirm-box');
     if (box) box.checked = on;
+  }
+
+  function clearManualCandidates(li) {
+    const area = li.querySelector('.manual-candidates');
+
+    if (!area) return;
+
+    area.replaceChildren();
+    area.style.display = 'none';
+  }
+
+  function invalidateNormalization(li) {
+    normalizationRequests.delete(li);
+    normalizingRows.delete(li);
+    clearManualCandidates(li);
+  }
+
+  function showManualCandidates(li, candidates) {
+    clearManualCandidates(li);
+
+    const area = li.querySelector('.manual-candidates');
+
+    if (!area || candidates.length === 0) return;
+
+    const title = document.createElement('span');
+
+    title.className = 'sub';
+    title.textContent = '직접 입력 추천 후보';
+
+    area.appendChild(title);
+
+    for (const candidate of candidates) {
+      const button = document.createElement('button');
+
+      button.type = 'button';
+      button.className = 'chip';
+
+      button.dataset.candidateType = 'manual';
+      button.dataset.name = candidate.standard_name;
+
+      if (candidate.match_type === 'partial') {
+        button.textContent =
+          candidate.standard_name + ' · 부분 일치';
+
+      } else {
+        const similarity =
+          (candidate.similarity * 100).toFixed(2);
+
+        button.textContent =
+          candidate.standard_name +
+          ' · 유사도 ' + similarity + '%';
+      }
+
+      area.appendChild(button);
+    }
+
+    area.style.display = 'flex';
+  }
+
+  async function normalizeManualInput(li) {
+    const nameInput = li.querySelector('[name=name]');
+    const originalValue = nameInput.value;
+    const name = originalValue.trim();
+
+    invalidateNormalization(li);
+
+    if (!name) {
+      refresh();
+      return;
+    }
+
+    const requestToken = {};
+
+    normalizationRequests.set(li, requestToken);
+    normalizingRows.add(li);
+
+    refresh();
+
+    try {
+      const response = await fetch('/api/normalize-name', {
+        method: 'POST',
+
+        headers: {
+          'Content-Type': 'application/json'
+        },
+
+        body: JSON.stringify({
+          name: name
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error('식재료명 정규화 요청 실패');
+      }
+
+      const result = await response.json();
+
+      if (
+        !list.contains(li) ||
+        normalizationRequests.get(li) !== requestToken ||
+        nameInput.value !== originalValue
+      ) {
+        return;
+      }
+
+      if (
+        result.match_type === 'exact' &&
+        result.standard_name
+      ) {
+        nameInput.value = result.standard_name;
+
+      } else if (result.match_type === 'recommended') {
+        showManualCandidates(li, result.candidates);
+      }
+
+    } catch (error) {
+      if (normalizationRequests.get(li) === requestToken) {
+        console.error('직접 입력 정규화 오류:', error);
+      }
+
+    } finally {
+      if (normalizationRequests.get(li) === requestToken) {
+        normalizationRequests.delete(li);
+        normalizingRows.delete(li);
+
+        refresh();
+      }
+    }
   }
 
   function addRow() {
@@ -70,6 +210,16 @@
     refresh();
   }
 
+  list.addEventListener('input', function (e) {
+    const li = e.target.closest('.item');
+
+    if (!li || e.target.name !== 'name') return;
+
+    invalidateNormalization(li);
+
+    refresh();
+  });
+
   list.addEventListener('change', function (e) {
     const li = e.target.closest('.item');
     if (!li) return;
@@ -78,25 +228,40 @@
     } else if (li.dataset.low === '1' && (e.target.name === 'name' || e.target.name === 'quantity')) {
       setConfirmed(li, true);  // 사용자가 직접 고쳤다면 확인한 것으로 본다
     }
+    if (e.target.name === 'name') {
+      normalizeManualInput(li);
+    }
+
     refresh();
   });
 
   list.addEventListener('click', function (e) {
     const li = e.target.closest('.item');
+
     if (!li) return;
+
     if (e.target.classList.contains('remove')) {
+
+      invalidateNormalization(li);
       li.remove();
-    
+
     } else if (e.target.classList.contains('chip')) {
 
+      const button = e.target;
+
+      invalidateNormalization(li);
+
       li.querySelector('[name=name]').value =
-        e.target.dataset.name;
+        button.dataset.name;
 
-      li.querySelector('[name=quantity]').value =
-        e.target.dataset.quantity;
+      if (button.dataset.candidateType !== 'manual') {
 
-      li.querySelector('[name=unit]').value =
-        e.target.dataset.unit;
+        li.querySelector('[name=quantity]').value =
+          button.dataset.quantity;
+
+        li.querySelector('[name=unit]').value =
+          button.dataset.unit;
+      }
 
       setConfirmed(li, false);
 
@@ -110,13 +275,24 @@
   document.getElementById('add-row').addEventListener('click', addRow);
 
   form.addEventListener('submit', function (e) {
-    // Enter 키 등으로 버튼을 거치지 않고 제출되는 경우도 막는다
-    if (pendingCount() > 0 || list.querySelectorAll('.item').length === 0) {
+
+    const active = document.activeElement;
+
+    if (active && active.name === 'name' && list.contains(active)) {
+      active.blur();
+    }
+
+    if (
+      pendingCount() > 0 ||
+      normalizingRows.size > 0 ||
+      list.querySelectorAll('.item').length === 0
+    ) {
       e.preventDefault();
+
       refresh();
     }
   });
 
-  if (list.querySelectorAll('.item').length === 0) addRow();  // 직접 입력: 빈 줄 하나로 시작
-  refresh();
-})();
+    if (list.querySelectorAll('.item').length === 0) addRow();
+    refresh();
+  })();

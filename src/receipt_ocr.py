@@ -7,6 +7,38 @@ import easyocr
 
 from pathlib import Path
 
+def extract_prices(line):
+
+    prices = []
+
+    correction_table = str.maketrans({
+        "O": "0",
+        "o": "0",
+        "C": "0",
+        "c": "0",
+        "G": "9",
+        "g": "9"
+    })
+
+    for token in line.split():
+
+        token = token.rstrip(")#")
+
+        if not re.fullmatch(
+            r"\d{1,3}(?:,[0-9OoCcGg]{3})+",
+            token
+        ):
+            continue
+
+        corrected = token.translate(correction_table)
+
+        price = int(corrected.replace(",", ""))
+
+        if price > 0:
+            prices.append(price)
+
+    return prices
+
 def clean_product_name(text):
     text = text.lstrip("'\"")
     text = re.sub(r"^\d{3}\s*","",text)
@@ -16,12 +48,36 @@ def clean_product_name(text):
 
     return text
 
+def is_spec_line(text):
+
+    pattern = (
+        r"[0-9OoIl]+(?:\.[0-9OoIl]+)?"
+        r"\s*(?:kg|g|구|입|개)"
+        r"(?:\s*[*x×]\s*\d+)?"
+    )
+
+    return bool(
+        re.fullmatch(pattern, text.strip(), re.IGNORECASE)
+    )
+
 def extract_product_name(group):
     lines = group["lines"]
 
     candidates = []
+    spec_candidates = []
 
     for line in lines:
+
+        if is_spec_line(line):
+            spec_candidates.append(line.strip())
+
+            print(
+                f"상품번호{group['product_no']} "
+                f"규격 후보: {line.strip()}"
+            )
+
+            continue
+
         cleaned = clean_product_name(line)
 
         if not cleaned:
@@ -39,18 +95,14 @@ def extract_product_name(group):
         if re.fullmatch(r"[\dOdGg]{8,}",cleaned):
             continue
 
-        if re.fullmatch(r"[0-9Oo]+[gG]",cleaned):
-            print(f"상품번호{group['product_no']} 규격 후보: {cleaned}")
-            continue
-
         candidates.append(cleaned)
 
     if not candidates:
-        return "", []
+        return "", [], spec_candidates
 
     print(f"상품번호{group['product_no']} 상품명 후보: {candidates}")
 
-    return candidates[0], candidates
+    return candidates[0], candidates, spec_candidates
 
 def get_name_confidence(group):
     lines = group["lines"]
@@ -125,7 +177,8 @@ def analyze_receipt(image_path):
             "text": text,
             "x": x,
             "y": y,
-            "confidence": confidence
+            "confidence": confidence,
+            "bbox": bbox
         })
 
     text_data.sort(key=lambda item: item["y"])
@@ -157,13 +210,31 @@ def analyze_receipt(image_path):
         texts = [item["text"] for item in row]
         print(f"{i}행:{' | '.join(texts)}")
 
+    print("\n--OCR 좌표 확인--")
+
+    for i, row in enumerate(rows, start=1):
+
+        if 30 <= i <= 35:
+
+            print(f"\n{i}행")
+
+            for item in row:
+                print(
+                    f"문자: {item['text']} | "
+                    f"x: {item['x']:.2f} | "
+                    f"y: {item['y']:.2f} | "
+                    f"신뢰도: {item['confidence']:.2%}"
+                )
+
+                print("모서리 좌표:", item["bbox"])
+
     purchase_date = None
 
     for row in rows:
         line = " ".join(item["text"] for item in row)
 
         match = re.search(
-            r"판매일\s*:\s*(\d{2}-\d{2}-\d{2})",
+            r"(?:판매일|만매일)\s*[:;]\s*(\d{2}-\d{2}-\d{2})",
             line
         )
 
@@ -211,6 +282,11 @@ def analyze_receipt(image_path):
         ):
             break
 
+        if current_group is not None and is_spec_line(line):
+            current_group["lines"].append(line)
+            current_group["ocr_rows"].append(list(row))
+            continue
+
         line = re.sub(r"^00[gG](?=\D|$)", "009", line)
 
         match = re.match(r"^(00[1-9]|0[1-9]\d|[1-9]\d{2})(?=\D|$)",line)
@@ -249,7 +325,9 @@ def analyze_receipt(image_path):
         if not raw_product_name and len(lines) > 1:
             raw_product_name = lines[1].strip()
 
-        product_name, name_candidates = extract_product_name(group)
+        product_name, name_candidates, spec_candidates = (
+            extract_product_name(group)
+        )
 
         price_candidates = []
 
@@ -258,26 +336,62 @@ def analyze_receipt(image_path):
                 "할인" in line
                 or "합인" in line
                 or "특매" in line
-                or re.search(r"-\s*\d",line)
+                or re.search(r"-\s*\d", line)
             ):
                 continue
 
-            numbers = re.findall(
-                r"\d{1,3}(?:,\d{3})+",
-                line
-            )
+            price_candidates.extend(extract_prices(line))
 
-            for number in numbers:
-                price_candidates.append(
-                    int(number.replace(",",""))
-                )
-        if len(price_candidates) >= 2:
+        unit_price = None
+        total_price = None
+
+        if len(price_candidates) == 2:
+
             unit_price = price_candidates[0]
-            total_price = price_candidates[-1]
+            total_price = price_candidates[1]
 
-        else:
-            unit_price = None
-            total_price = None
+        elif (
+            len(price_candidates) == 3
+            and price_candidates[1] == price_candidates[2]
+        ):
+
+            for line in lines[1:]:
+
+                if (
+                    any(word in line for word in ["할인", "합인", "특매"])
+                    or re.search(r"-\s*\d", line)
+                ):
+                    continue
+
+                if extract_prices(line) != price_candidates[:2]:
+                    continue
+
+                for token in line.split():
+
+                    if re.fullmatch(r"[0-9]{1,2}", token):
+
+                        candidate = int(token)
+
+                        if (
+                            candidate > 0
+                            and price_candidates[0] * candidate
+                            == price_candidates[1]
+                        ):
+
+                            unit_price = price_candidates[0]
+                            total_price = price_candidates[1]
+
+                            break
+
+                if unit_price is not None:
+                    break
+
+        print(
+            f"상품번호: {group['product_no']} | "
+            f"가격 후보: {price_candidates} | "
+            f"단가: {unit_price} | "
+            f"총금액: {total_price}"
+        )
 
         quantity = None
         quantity_source = "unknown"
@@ -321,6 +435,7 @@ def analyze_receipt(image_path):
             "raw_product_name": raw_product_name,
             "product_name": product_name,
             "name_candidates": name_candidates,
+            "spec_candidates": spec_candidates,
             "quantity": quantity,
             "quantity_source": quantity_source,
             "name_confidence": round(float(ocr_confidence),4),

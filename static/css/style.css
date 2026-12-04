@@ -131,9 +131,36 @@ h2 { font-size: 1.1rem; margin: 28px 0 12px; }
 .f-qty, .f-unit { grid-column: span 1; }
 .f-expiry { grid-column: span 6; }
 
-.candidates { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
-.chip { padding: 4px 12px; border: 1px solid var(--green); border-radius: 999px; background: var(--green-soft); color: var(--green); font: inherit; font-size: 0.85rem; font-weight: 700; cursor: pointer; }
-.chip:hover { background: var(--green); color: #fff; }
+.candidates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.candidates .sub {
+  flex-basis: 100%;
+}
+
+.candidates .chip {
+  padding: 6px 12px;
+  border: 1px solid var(--green);
+  border-radius: 999px;
+  background: var(--green-soft);
+  color: var(--green);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.candidates .chip:hover {
+  background: var(--green);
+  color: #fff;
+}
 .confirm { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 0.9rem; cursor: pointer; }
 .confirm input { width: 18px; height: 18px; accent-color: var(--green); }
 

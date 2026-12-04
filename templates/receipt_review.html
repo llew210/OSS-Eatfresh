@@ -47,7 +47,7 @@
   
 {% if item.candidates %}
 <div class="candidates">
-  <span class="sub">이렇게 읽었을 수도 있어요</span>
+  <span class="sub">추천 후보</span>
 
   {% for c in item.candidates %}
   <button type="button"
@@ -56,12 +56,33 @@
           data-name="{{ c.standard_name or '' }}"
           data-quantity="{{ c.quantity if c.quantity is not none else '' }}"
           data-unit="{{ c.unit or '개' }}">
-    {{ c.raw_product_name }}
+
+    {% if c.standard_name %}
+      {{ c.standard_name }}
+
+      {% if c.quantity is not none %}
+        · {{ '%g' | format(c.quantity) }}{{ c.unit or '' }}
+      {% else %}
+        · 수량 미확정
+      {% endif %}
+
+      {% if c.similarity is not none %}
+        · 유사도 {{ '%.2f' | format(c.similarity * 100) }}%
+      {% endif %}
+
+    {% else %}
+      {{ c.raw_product_name }} · 직접 입력 필요
+    {% endif %}
+
   </button>
   {% endfor %}
-
 </div>
 {% endif %}
+
+<div class="candidates manual-candidates"
+     style="display: none;"
+     aria-live="polite">
+</div>
 
   {% if item.low_confidence %}
   <label class="confirm">

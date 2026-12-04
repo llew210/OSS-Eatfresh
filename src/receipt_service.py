@@ -3,7 +3,8 @@ from src.receipt_ocr import analyze_receipt
 from src.normalizer import(
     load_normalization_rules,
     normalize_product,
-    normalize_candidates
+    normalize_candidates,
+    recommend_product_candidates
 )
 
 def process_receipt(image_path):
@@ -22,6 +23,11 @@ def process_receipt(image_path):
         )
 
         normalized_product["normalized_candidates"] = normalize_candidates(
+            product,
+            rules
+        )
+
+        normalized_product["similar_name_candidates"] = recommend_product_candidates(
             product,
             rules
         )   
