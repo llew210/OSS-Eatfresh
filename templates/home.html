@@ -4,7 +4,7 @@
 {% block content %}
 {% if request.args.get('clear_draft') %}
 <script>
-  sessionStorage.removeItem('eatfresh:manual-draft');
+  sessionStorage.removeItem('eatfresh:draft:' + {{ request.args.get('clear_draft') | tojson }});
   history.replaceState(null, '', "{{ url_for('home') }}");  // 주소의 ?clear_draft=1 제거
 </script>
 {% endif %}
