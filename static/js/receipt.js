@@ -75,6 +75,66 @@
     if (box) box.checked = on;
   }
 
+  function setQuantityBasis(li, basis) {
+    const basisInput = li.querySelector('[name=quantity_basis]');
+    const notice = li.querySelector('.quantity-estimate');
+    const badge = li.querySelector('.item-head .badge');
+    const conf = li.querySelector('[name=conf]').value;
+
+    basisInput.value = basis;
+
+    const estimated = basis === 'package_reference';
+
+    if (notice) {
+      notice.hidden = !estimated;
+    }
+
+    if (estimated) {
+      li.dataset.low = '1';
+      li.querySelector('[name=low]').value = '1';
+      li.classList.add('needs-check');
+
+      if (badge) {
+        badge.className = 'badge warn';
+        badge.textContent = '확인 필요 · 기본 규격 추정';
+      }
+
+      if (!li.querySelector('.confirm-box')) {
+        const label = document.createElement('label');
+        label.className = 'confirm';
+
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.className = 'confirm-box';
+
+        label.appendChild(checkbox);
+        label.appendChild(
+          document.createTextNode(' 재료명과 수량이 맞는지 확인했어요')
+        );
+
+        li.appendChild(label);
+      }
+
+      setConfirmed(li, false);
+
+    } else if (badge) {
+      if (li.dataset.low === '1') {
+        badge.className = 'badge warn';
+        badge.textContent = conf
+          ? '확인 필요 · 신뢰도 ' + conf + '%'
+          : '확인 필요';
+
+      } else if (conf) {
+        badge.className = 'badge ok';
+        badge.textContent = '신뢰도 ' + conf + '%';
+
+      } else {
+        badge.className = 'badge muted';
+        badge.textContent = '직접 입력';
+      }
+    }
+  }
+
   function clearManualCandidates(li) {
     const area = li.querySelector('.manual-candidates');
 
@@ -222,12 +282,36 @@
 
   list.addEventListener('change', function (e) {
     const li = e.target.closest('.item');
+
     if (!li) return;
+
+    const basis = li.querySelector('[name=quantity_basis]').value;
+
     if (e.target.classList.contains('confirm-box')) {
+
       setConfirmed(li, e.target.checked);
-    } else if (li.dataset.low === '1' && (e.target.name === 'name' || e.target.name === 'quantity')) {
-      setConfirmed(li, true);  // 사용자가 직접 고쳤다면 확인한 것으로 본다
+
+    } else if (
+      e.target.name === 'quantity' ||
+      e.target.name === 'unit'
+    ) {
+
+      setQuantityBasis(li, 'manual');
+
+      if (li.dataset.low === '1') {
+        setConfirmed(li, true);
+      }
+
+    } else if (e.target.name === 'name') {
+
+      if (basis === 'package_reference') {
+        setConfirmed(li, false);
+
+      } else if (li.dataset.low === '1') {
+        setConfirmed(li, true);
+      }
     }
+
     if (e.target.name === 'name') {
       normalizeManualInput(li);
     }
@@ -261,6 +345,11 @@
 
         li.querySelector('[name=unit]').value =
           button.dataset.unit;
+
+        setQuantityBasis(
+          li,
+          button.dataset.quantityBasis || 'unknown'
+        );
       }
 
       setConfirmed(li, false);

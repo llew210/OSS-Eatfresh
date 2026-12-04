@@ -7,6 +7,7 @@ from pathlib import Path
 project_dir = Path(__file__).resolve().parent.parent
 
 rules_path = project_dir / "data" / "reference" / "normalization_rules.csv"
+package_path = project_dir / "data" / "reference" / "package_reference.csv"
 
 def load_normalization_rules():
     rules = []
@@ -18,6 +19,28 @@ def load_normalization_rules():
             rules.append(row)
 
     return rules
+
+def load_package_reference():
+    references = {}
+
+    with open(package_path, "r", encoding="utf-8-sig") as file:
+        reader = csv.DictReader(file)
+
+        for row in reader:
+
+            if row["status"] != "available":
+                continue
+
+            name = row["ingredient_name"]
+            quantity = float(row["package_quantity"])
+            unit = row["unit"]
+
+            references[name] = {
+                "quantity": quantity,
+                "unit": unit
+            }
+
+    return references
 
 def clean_name(name):
     name = name.lower()
@@ -386,7 +409,8 @@ def normalize_quantity(standard_name, standard_unit, purchase_quantity,spec):
 
     result = {
         "quantity":None,
-        "needs_review": True
+        "needs_review": True,
+        "quantity_basis": "unknown"
     }
 
     if standard_name is None or standard_unit is None:
@@ -412,13 +436,34 @@ def normalize_quantity(standard_name, standard_unit, purchase_quantity,spec):
 
         result["quantity"] = spec_quantity * purchase_quantity
         result["needs_review"] = False
+        result["quantity_basis"] = "ocr_spec"
 
         return result
+
+    if spec_status == "missing":
+
+        references = load_package_reference()
+
+        reference = references.get(standard_name)
+
+        if reference is not None:
+
+            if reference["unit"] == standard_unit:
+
+                result["quantity"] = (
+                    reference["quantity"] * purchase_quantity
+                )
+
+                result["needs_review"] = True
+                result["quantity_basis"] = "package_reference"
+
+                return result
     
-    package_items = {"콜라","라면","컵라면"}
+    package_items = {"콜라","라면","컵라면","김"}
 
     if spec_status == "missing" and standard_unit == "개" and standard_name in package_items:
         result["quantity"] = purchase_quantity
+        result["quantity_basis"] = "purchase_count"
 
         return result
 
@@ -433,10 +478,7 @@ def normalize_product(product,rules):
         product_name,rules
     )
 
-    spec = resolve_product_spec(
-        product_name,
-        product.get("spec_candidates", [])
-    )
+    spec = resolve_all_product_specs(product)
 
     quantity_result = normalize_quantity(
         name_result["standard_name"],
@@ -464,6 +506,7 @@ def normalize_product(product,rules):
         "spec_unit":spec["spec_unit"],
         "spec_status":spec["spec_status"],
         "quantity": quantity_result["quantity"],
+        "quantity_basis": quantity_result["quantity_basis"],
         "matched_keyword":name_result["matched_keyword"],
         "name_confidence":product.get("name_confidence"),
         "name_candidates": product.get("name_candidates",[]),
@@ -489,8 +532,10 @@ def normalize_candidates(product, rules):
             **product,
             "raw_product_name": candidate,
             "product_name": candidate,
-            "name_candidates": [],
-            "spec_candidates": []
+            "name_candidates": product.get("name_candidates", []),
+            "spec_candidates": [
+                product["product_name"]
+            ] + product.get("spec_candidates", [])
         }
 
         result = normalize_product(candidate_product, rules)
@@ -499,6 +544,7 @@ def normalize_candidates(product, rules):
             "raw_product_name": candidate,
             "standard_name": result["standard_name"],
             "quantity": result["quantity"],
+            "quantity_basis": result["quantity_basis"],
             "unit": result["unit"]
         })
 
@@ -578,25 +624,26 @@ def recommend_product_candidates(
         if best_similarity - item["similarity"] <= max_gap + 1e-9:
             candidates.append(item)
 
-        candidates = candidates[:max_candidates]
+    candidates = candidates[:max_candidates]
 
-        spec = resolve_all_product_specs(product)
+    spec = resolve_all_product_specs(product)
 
-        purchase_quantity = product.get("quantity")
+    purchase_quantity = product.get("quantity")
 
-        for candidate in candidates:
+    for candidate in candidates:
 
-            quantity_result = normalize_quantity(
-                candidate["standard_name"],
-                candidate["unit"],
-                purchase_quantity,
-                spec
-            )
+        quantity_result = normalize_quantity(
+            candidate["standard_name"],
+            candidate["unit"],
+            purchase_quantity,
+            spec
+        )
 
-            candidate["quantity"] = quantity_result["quantity"]
-            candidate["needs_review"] = True
+        candidate["quantity"] = quantity_result["quantity"]
+        candidate["quantity_basis"] = quantity_result["quantity_basis"]
+        candidate["needs_review"] = True
 
-        return candidates
+    return candidates
 
 def normalize_manual_name(
     name,
@@ -621,7 +668,6 @@ def normalize_manual_name(
         result["match_type"] = "invalid"
         return result
 
-    # 1. 완전 일치 검사
     for rule in rules:
 
         keyword = clean_name(rule["keyword"])
@@ -633,7 +679,6 @@ def normalize_manual_name(
 
             return result
 
-    # 2. 기존 제외 키워드 검사
     excluded_keywords = {"파인애플", "양파링"}
 
     for excluded in excluded_keywords:
@@ -641,7 +686,6 @@ def normalize_manual_name(
         if excluded in cleaned_name:
             return result
 
-    # 3. 부분 일치 및 유사도 후보 생성
     best_by_name = {}
 
     for rule in rules:
@@ -695,7 +739,6 @@ def normalize_manual_name(
         ):
             best_by_name[standard_name] = candidate
 
-    # 4. 후보 정렬
     rankings = sorted(
         best_by_name.values(),
         key=lambda item: (
@@ -708,7 +751,6 @@ def normalize_manual_name(
     if not rankings:
         return result
 
-    # 5. 최종 후보 선정
     best_similarity = rankings[0]["similarity"]
 
     candidates = []

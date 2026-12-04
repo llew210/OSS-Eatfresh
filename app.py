@@ -174,15 +174,16 @@ def run_ocr(image_path):
 # 영수증 화면 도우미
 # ------------------------------------------------------------
 BLANK_ITEM = {
-    "name": "", 
-    "quantity": None, 
+    "name": "",
+    "quantity": None,
     "unit": "개",
-    "expiry_date": "", 
-    "low_confidence": False, 
+    "expiry_date": "",
+    "low_confidence": False,
     "confirmed": False,
-    "confidence_pct": None, 
+    "confidence_pct": None,
     "candidates": [],
-    "raw_product_name":""
+    "raw_product_name":"",
+    "quantity_basis": "unknown"
     }
 
 def build_review_candidates(product):
@@ -194,6 +195,7 @@ def build_review_candidates(product):
             "raw_product_name": candidate.get("raw_product_name", ""),
             "standard_name": candidate.get("standard_name"),
             "quantity": candidate.get("quantity"),
+            "quantity_basis": candidate.get("quantity_basis", "unknown"),
             "unit": candidate.get("unit"),
             "similarity": None,
             "candidate_type": "ocr"
@@ -205,6 +207,7 @@ def build_review_candidates(product):
             "raw_product_name": candidate.get("source_product_name", ""),
             "standard_name": candidate.get("standard_name"),
             "quantity": candidate.get("quantity"),
+            "quantity_basis": candidate.get("quantity_basis", "unknown"),
             "unit": candidate.get("unit"),
             "similarity": candidate.get("similarity"),
             "candidate_type": "similar"
@@ -219,6 +222,7 @@ def ocr_product_to_item(product):
     conf = product.get("name_confidence") or 0.0
 
     quantity = product.get("quantity")
+    quantity_basis = product.get("quantity_basis", "unknown")
     unit = product.get("unit") or "개"
 
     candidates = build_review_candidates(product)
@@ -242,6 +246,7 @@ def ocr_product_to_item(product):
 
             name = best["standard_name"]
             quantity = best["quantity"]
+            quantity_basis = best["quantity_basis"]
             unit = best["unit"] or "개"
             auto_filled = True
 
@@ -249,12 +254,14 @@ def ocr_product_to_item(product):
         **BLANK_ITEM,
         "name": name,
         "quantity": quantity,
+        "quantity_basis": quantity_basis,
         "unit": unit,
         "raw_product_name": product.get("raw_product_name") or ocr_name,
         "low_confidence": (
             auto_filled
             or conf <= CONFIDENCE_THRESHOLD
             or not ocr_name.strip()
+            or quantity_basis == "package_reference"
         ),
         "confirmed": False,
         "confidence_pct": round(conf * 100),
@@ -266,13 +273,19 @@ def ocr_product_to_item(product):
 def form_to_item(form_row): #위 함수의 반대 : 저장하려고 하는 한 줄(품목 - 수량 - 단위 - 소비기한)을 다시 화면용 dict로 반환하여 사용자가 입력한 내용을 다시 확인할 수 있도록 함
     """저장 요청의 한 줄을 확인 화면에서 쓰는 모양으로 되돌린다(검증 실패로 다시 보여줄 때)."""
     conf = form_row["conf"]
+    quantity_basis = form_row.get("quantity_basis") or "unknown"
+
     return {
         **BLANK_ITEM,
         "name": form_row["name"],
         "quantity": form_row["quantity"] or None,
         "unit": form_row["unit"] or "개",
         "expiry_date": form_row["expiry_date"],
-        "low_confidence": form_row["low"] == "1",
+        "quantity_basis": quantity_basis,
+        "low_confidence": (
+            form_row["low"] == "1"
+            or quantity_basis == "package_reference"
+        ),
         "confirmed": form_row["confirmed"] == "1",
         "confidence_pct": int(conf) if conf.isdigit() else None,
         "raw_product_name": form_row.get("raw_product_name", ""),
@@ -283,7 +296,8 @@ def read_form_rows(form): # ??
     """같은 이름으로 여러 번 들어온 입력값을 '한 줄 = dict' 목록으로 묶는다."""
     keys = [
     "name", "quantity", "unit", "expiry_date",
-    "low", "confirmed", "conf", "raw_product_name"
+    "low", "confirmed", "conf", "raw_product_name",
+    "quantity_basis"
     ]
     columns = {k: form.getlist(k) for k in keys}
     rows = []
@@ -417,9 +431,19 @@ def receipt_save():
         if row["expiry_date"] and not is_iso_date(row["expiry_date"]):
             errors.append(f"'{row['name']}'의 소비기한 형식이 올바르지 않아요.")
             continue
-        if row["low"] == "1" and row["confirmed"] != "1":
-            errors.append(f"'{row['name']}'은(는) 인식 신뢰도가 낮아 확인이 필요해요.")
-            continue
+        if row["confirmed"] != "1":
+            if row["quantity_basis"] == "package_reference":
+                errors.append(
+                    f"'{row['name']}'은(는) 기본 규격으로 추정된 수량이므로 확인이 필요해요."
+                )
+                continue
+
+            if row["low"] == "1":
+                errors.append(
+                    f"'{row['name']}'은(는) 인식 신뢰도가 낮아 확인이 필요해요."
+                )
+                continue
+
         clean.append({
             "name": row["name"],
             "quantity": int(qty) if qty == int(qty) else qty,
@@ -437,11 +461,18 @@ def receipt_save():
         return render_review([form_to_item(r) for r in rows], purchase_date, image)
 
     # 소비기한을 입력하지 않은 품목은 추정값으로 채운다
+    # 소비기한을 입력하지 않은 품목은 추정값으로 채운다
     estimated = 0
+
     for item in clean:
         if not item["expiry_date"]:
-            item["expiry_date"] = estimate_expiry_date(item["name"], purchase_date)
-            estimated += 1
+            item["expiry_date"] = estimate_expiry_date(
+                item["name"], purchase_date
+            )
+
+            if item["expiry_date"] is not None:
+                estimated += 1
+
         item["purchase_date"] = purchase_date
 
     save_ingredients(clean)
