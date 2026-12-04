@@ -18,7 +18,7 @@
     {% for item in items %}
       <li>
         <span class="name">{{ item.name }}</span>
-        <span class="sub">{{ '%g' % item.quantity }}{{ item.unit }} · {{ item.storage }}</span>
+        <span class="sub">{{ '%g' % item.quantity }}{{ item.unit }}{% if item.gram_text %} ({{ item.gram_text }}){% endif %} · {{ item.storage }}</span>
 
         {% if edit %}
           {% set step = 1 if item.unit == '개' else 50 %}
