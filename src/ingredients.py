@@ -45,3 +45,22 @@ def save_ingredients(items):
     conn.commit()
     conn.close()
     return len(items)
+
+def update_quantity(ingredient_id, quantity):
+    conn = sqlite3.connect(DB_PATH)
+    conn.execute(
+        "UPDATE ingredients SET quantity = ? WHERE id = ?",
+        (quantity, ingredient_id),
+    )
+    conn.commit()
+    conn.close()
+
+
+def delete_ingredient(ingredient_id):
+    conn = sqlite3.connect(DB_PATH)
+    conn.execute(
+        "DELETE FROM ingredients WHERE id = ?",
+        (ingredient_id,),
+    )
+    conn.commit()
+    conn.close()

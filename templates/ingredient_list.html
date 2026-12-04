@@ -2,21 +2,50 @@
 {% block title %}냉장고 · EatFresh{% endblock %}
 
 {% block content %}
-<h2>냉장고</h2>
+<div class="fridge-head">
+  <h2>냉장고</h2>
+  {% if items %}
+    {% if edit %}
+      <a class="fridge-toggle" href="{{ url_for('ingredient_list') }}">완료</a>
+    {% else %}
+      <a class="fridge-toggle" href="{{ url_for('ingredient_list', edit=1) }}">수량 변경</a>
+    {% endif %}
+  {% endif %}
+</div>
+
 {% if items %}
   <ul class="list">
     {% for item in items %}
       <li>
         <span class="name">{{ item.name }}</span>
         <span class="sub">{{ '%g' % item.quantity }}{{ item.unit }} · {{ item.storage }}</span>
-        {% if item.d_day is none %}
-          <span class="badge">기한 없음</span>
-        {% elif item.d_day < 0 %}
-          <span class="badge danger">기한 {{ item.d_day | abs }}일 지남</span>
-        {% elif item.d_day == 0 %}
-          <span class="badge danger">D-Day</span>
+
+        {% if edit %}
+          {% set step = 1 if item.unit == '개' else 50 %}
+          <div class="fridge-edit">
+            <form method="post" action="{{ url_for('ingredient_update', ingredient_id=item.id) }}">
+              <input type="hidden" name="quantity" value="{{ [item.quantity - step, 0] | max }}">
+              <button type="submit" class="fridge-step" aria-label="빼기">−</button>
+            </form>
+            <form method="post" action="{{ url_for('ingredient_update', ingredient_id=item.id) }}">
+              <input type="hidden" name="quantity" value="{{ item.quantity + step }}">
+              <button type="submit" class="fridge-step" aria-label="더하기">+</button>
+            </form>
+            <form method="post" action="{{ url_for('ingredient_delete', ingredient_id=item.id) }}"
+                  onsubmit="return confirm('{{ item.name }}을(를) 삭제할까요?');">
+              <button type="submit" class="fridge-delete">삭제</button>
+            </form>
+          </div>
         {% else %}
-          <span class="badge">D-{{ item.d_day }}</span>
+          {% if item.d_day is none %}
+            <span class="badge">기한 없음</span>
+          {% elif item.d_day < 0 %}
+            <span class="badge danger">기한 {{ item.d_day | abs }}일 지남</span>
+          {% elif item.d_day == 0 %}
+            <span class="badge danger">D-Day</span>
+          {% else %}
+            <span class="badge">D-{{ item.d_day }}</span>
+          {% endif %}
         {% endif %}
       </li>
     {% endfor %}
