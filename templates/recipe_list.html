@@ -17,6 +17,7 @@
     <span class="sub">›</span>
   </a>
 {% else %}
-  <p class="empty">추천할 레시피가 없어요. 재료를 등록해 보세요.</p>
+  <p class="empty">냉장고에 식재료가 없어요. 식재료를 등록해 주세요.</p>
+  <a class="fridge-toggle" href="{{ url_for('receipt') }}">식재료 등록하기</a>
 {% endfor %}
 {% endblock %}

@@ -472,9 +472,10 @@ def too_large(_error):
 @app.route("/ingredients")
 def ingredient_list():
     items = with_d_day(get_ingredients())
+    for item in items:
+        item["gram_text"] = recipes.gram_text(item["name"], item["quantity"], item["unit"])
     edit = request.args.get("edit") == "1"
     return render_template("ingredient_list.html", items=items, edit=edit)
-
 
 @app.route("/ingredients/<int:ingredient_id>/update", methods=["POST"])
 def ingredient_update(ingredient_id):
