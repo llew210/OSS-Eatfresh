@@ -26,7 +26,7 @@
       {% for item in expiring %}
         <li>
           <span class="name">{{ item.name }}</span>
-          <span class="sub">{{ item.quantity }}{{ item.unit }} · {{ item.storage }}</span>
+          <span class="sub">{{ '%g' | item.quantity }}{{ item.unit }} · {{ item.storage }}</span>
           <span class="badge {{ 'danger' if item.d_day <= 1 else 'warn' }}">D-{{ item.d_day }}</span>
         </li>
       {% endfor %}
