@@ -1,6 +1,4 @@
-// 영수증 등록 화면 스크립트 (업로드 화면 + 확인 화면 공용)
 (function () {
-  // ---------- 1) 업로드 화면: 선택한 사진 미리보기 ----------
   const fileInput = document.getElementById('receipt-file');
   if (fileInput) {
     const preview = document.getElementById('preview');
@@ -27,7 +25,7 @@
     });
   }
 
-  // ---------- 2) 확인 화면 ----------
+  
   const list = document.getElementById('item-list');
   if (!list) return;
 
@@ -243,6 +241,7 @@
         result.standard_name
       ) {
         nameInput.value = result.standard_name;
+        saveDraft();  // 코드로 바꾼 값은 input 이벤트가 없으므로 직접 저장
 
       } else if (result.match_type === 'recommended') {
         showManualCandidates(li, result.candidates);
@@ -261,6 +260,63 @@
         refresh();
       }
     }
+  }
+
+
+  const DRAFT_KEY = 'eatfresh:manual-draft';
+  const DRAFT_FIELDS = ['name', 'quantity', 'unit', 'expiry_date', 'quantity_basis'];
+  const isManual = !form.querySelector('[name=image]').value;  // 영수증 사진이 없으면 직접 입력
+  const purchaseInput = form.querySelector('[name=purchase_date]');
+
+  function saveDraft() {
+    if (!isManual) return;
+
+    const items = Array.from(list.querySelectorAll('.item')).map(function (li) {
+      const item = {};
+
+      DRAFT_FIELDS.forEach(function (field) {
+        item[field] = li.querySelector('[name=' + field + ']').value;
+      });
+
+      return item;
+    });
+
+    try {
+      sessionStorage.setItem(DRAFT_KEY, JSON.stringify({
+        purchase_date: purchaseInput.value,
+        items: items
+      }));
+    } catch (error) {
+      console.warn('임시 저장 실패:', error);
+    }
+  }
+
+  function restoreDraft() {
+    if (!isManual) return;
+
+    let draft;
+
+    try {
+      draft = JSON.parse(sessionStorage.getItem(DRAFT_KEY));
+    } catch (error) {
+      console.warn('임시 저장 불러오기 실패:', error);
+      return;
+    }
+
+    if (!draft || !Array.isArray(draft.items)) return;
+
+    purchaseInput.value = draft.purchase_date;
+    list.replaceChildren();
+
+    draft.items.forEach(function (item) {
+      const li = template.content.firstElementChild.cloneNode(true);
+
+      DRAFT_FIELDS.forEach(function (field) {
+        li.querySelector('[name=' + field + ']').value = item[field];
+      });
+
+      list.appendChild(li);
+    });
   }
 
   function addRow() {
@@ -363,6 +419,12 @@
 
   document.getElementById('add-row').addEventListener('click', addRow);
 
+  // 위의 처리가 끝난 뒤 저장되도록 기존 이벤트보다 뒤에 등록
+  form.addEventListener('input', saveDraft);
+  form.addEventListener('change', saveDraft);
+  list.addEventListener('click', saveDraft);  // 품목 삭제, 추천 후보 선택
+  document.getElementById('add-row').addEventListener('click', saveDraft);
+
   form.addEventListener('submit', function (e) {
 
     const active = document.activeElement;
@@ -382,6 +444,7 @@
     }
   });
 
+    restoreDraft();
     if (list.querySelectorAll('.item').length === 0) addRow();
     refresh();
   })();
