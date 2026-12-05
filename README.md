@@ -88,6 +88,7 @@
 ### 설치
 
 ```bash
+<처음 실행>
 # 1. 저장소 내려받기
 git clone https://github.com/llew210/OSS-Eatfresh.git
 cd OSS-Eatfresh
@@ -101,6 +102,23 @@ source venv/bin/activate       # Mac, Linux
 
 # 4. 라이브러리 설치
 pip install -r requirements.txt
+
+# 5. DB 파일과 재료 테이블 만들기
+python src\database.py
+
+# 6. Flask 로컬 서버 실행
+python app.py
+```
+
+```bash
+<이후 실행 (프로젝트 폴더에서 터미널 열기)>
+.venv\Scripts\activate
+python app.py
+```
+
+```bash
+<DB 초기화>
+python -c "import sqlite3; c=sqlite3.connect('db/eatfresh.db'); c.execute('DELETE FROM ingredients'); c.commit()"
 ```
 
 ### 환경 변수
