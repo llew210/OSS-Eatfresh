@@ -13,10 +13,16 @@
   <input type="hidden" name="quantity_basis" value="{{ item.quantity_basis or 'unknown' }}">
 
   <div class="item-head">
-    {% if item.quantity_basis == 'package_reference' %}
+    {% if item.low_confidence and item.confirmed %}
+      <span class="badge ok">사용자 확인 완료</span>
+    {% elif item.quantity_basis == 'package_reference' %}
       <span class="badge warn">확인 필요 · 기본 규격 추정</span>
+    {% elif item.quantity_basis == 'purchase_count' %}
+      <span class="badge warn">확인 필요 · 구매 개수 기준</span>
     {% elif item.low_confidence %}
-      <span class="badge warn">확인 필요 · 신뢰도 {{ item.confidence_pct }}%</span>
+      <span class="badge warn">
+        확인 필요{% if item.confidence_pct is not none %} · 신뢰도 {{ item.confidence_pct }}%{% endif %}
+      </span>
     {% elif item.confidence_pct is not none %}
       <span class="badge ok">신뢰도 {{ item.confidence_pct }}%</span>
     {% else %}
@@ -34,8 +40,9 @@
       <input type="text" name="name" value="{{ item.name }}" required>
     </label>
     <label class="field f-qty">수량
-      <input type="number" name="quantity" min="0" step="any" inputmode="decimal"
-       value="{{ item.quantity if item.quantity is not none else '' }}" required>
+      <input type="text" name="quantity"
+        value="{{ item.quantity if item.quantity is not none else '' }}"
+        autocomplete="off" required>
     </label>
     <label class="field f-unit">단위
       <select name="unit">
@@ -89,8 +96,12 @@
 </div>
 
   <p class="sub quantity-estimate"
-     {% if item.quantity_basis != 'package_reference' %}hidden{% endif %}>
-    기본 포장 규격으로 추정된 수량입니다. 실제 상품의 수량을 확인해 주세요.
+    {% if item.quantity_basis not in ['package_reference', 'purchase_count'] %}hidden{% endif %}>
+    {% if item.quantity_basis == 'purchase_count' %}
+      구매한 상품의 개수입니다. 실제 식재료의 수량과 단위를 확인해 주세요.
+    {% else %}
+      기본 포장 규격으로 추정된 수량입니다. 실제 상품의 수량을 확인해 주세요.
+    {% endif %}
   </p>
 
   {% if item.low_confidence %}

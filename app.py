@@ -263,6 +263,7 @@ def ocr_product_to_item(product):
             or conf <= CONFIDENCE_THRESHOLD
             or not ocr_name.strip()
             or quantity_basis == "package_reference"
+            or product.get("needs_review", False)
         ),
         "confirmed": False,
         "confidence_pct": round(conf * 100),
