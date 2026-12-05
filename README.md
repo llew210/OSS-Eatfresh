@@ -112,7 +112,10 @@ python app.py
 
 ```bash
 <이후 실행 (프로젝트 폴더에서 터미널 열기)>
+# 1. 가상환경 활성화
 .venv\Scripts\activate
+
+# 2. Flask 로컬 서버 실행
 python app.py
 ```
 
