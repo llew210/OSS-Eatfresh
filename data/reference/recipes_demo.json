@@ -125,7 +125,6 @@
       {"name": "시금치", "amount": 100, "unit": "g"},
       {"name": "파", "amount": 5, "unit": "g"},
       {"name": "다진마늘", "amount": 3, "unit": "g"},
-      {"name": "참기름", "amount": 3, "unit": "g"},
       {"name": "깨", "amount": 2, "unit": "g"}
     ],
     "steps": [
