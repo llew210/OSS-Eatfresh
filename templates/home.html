@@ -1,5 +1,26 @@
 {% extends "base.html" %}
+{% from "_macros.html" import d_ring %}
 {% block title %}홈 · EatFresh{% endblock %}
+
+{# 저장 직후(안내 메시지가 있을 때)에는 문 애니메이션을 건너뛰어요 #}
+{% set intro_on = not get_flashed_messages() and not request.args.get('clear_draft') %}
+
+{% block head %}
+{% if intro_on %}
+<script>
+  /* INTRO_ONCE = true  → 브라우저 탭을 열고 처음 한 번만
+     INTRO_ONCE = false → 홈에 들어올 때마다 */
+  window.INTRO_ONCE = true;
+  (function () {
+    var root = document.documentElement, seen = false;
+    try { seen = window.INTRO_ONCE && sessionStorage.getItem('eatfresh:intro') === '1'; } catch (e) {}
+    root.classList.add(seen ? 'no-intro' : 'intro-on');
+  })();
+</script>
+{% else %}
+<script>document.documentElement.classList.add('no-intro');</script>
+{% endif %}
+{% endblock %}
 
 {% block content %}
 {% if request.args.get('clear_draft') %}
@@ -10,31 +31,40 @@
 {% endif %}
 
 <section class="hero">
+  <span class="tag">SMART FRIDGE · 스마트 냉장고</span>
   <h1>EatFresh</h1>
   <p>냉장고 속 재료로<br>지금 만들 수 있는 요리를 추천해요!</p>
 </section>
 
 <section class="quick">
   <a class="card" href="{{ url_for('receipt') }}">
+    <span class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
     <strong>식재료 등록</strong><span>직접 입력 / 영수증</span>
   </a>
   <a class="card" href="{{ url_for('ingredient_list') }}">
+    <span class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="3"/><path d="M5 10h14M9 6v1.5M9 13v3"/></svg></span>
     <strong>냉장고 보기</strong><span>보유 재료 관리</span>
   </a>
   <a class="card" href="{{ url_for('recipe_list') }}">
+    <span class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 13.5a4 4 0 1 1 2-7.5 4 4 0 0 1 8 0 4 4 0 1 1 2 7.5V19H6z"/><path d="M6 16.5h12"/></svg></span>
     <strong>레시피 추천</strong><span>지금 만들 수 있는 요리</span>
   </a>
 </section>
 
 <section>
-  <h2>소비기한이 임박한 재료</h2>
+  <div class="section-head">
+    <h2>소비기한이 임박한 재료</h2>
+    {% if expiring %}<span class="pill-chip">{{ expiring | length }}개</span>{% endif %}
+  </div>
   {% if expiring %}
-    <ul class="list">
+    <ul class="ring-list expiring">
       {% for item in expiring %}
         <li>
-          <span class="name">{{ item.name }}</span>
-          <span class="sub">{{ '%g' | format(item.quantity) }}{{ item.unit }} · {{ item.storage }}</span>
-          <span class="badge {{ 'danger' if item.d_day <= 1 else 'warn' }}">D-{{ item.d_day }}</span>
+          {{ d_ring(item.d_day, 88) }}
+          <div class="info">
+            <span class="name">{{ item.name }}</span>
+            <span class="sub">{{ '%g' | format(item.quantity) }}{{ item.unit }} · {{ item.storage }}</span>
+          </div>
         </li>
       {% endfor %}
     </ul>
@@ -42,6 +72,26 @@
     <p class="empty">임박한 재료가 없어요. 영수증을 등록해 재료를 추가해 보세요.</p>
   {% endif %}
 </section>
+{% endblock %}
 
-
+{% block overlay %}
+{% if intro_on %}
+<div class="intro" id="intro" aria-hidden="true">
+  <div class="glow"></div>
+  <div class="doors">
+    <div class="door">
+      <div class="door-face">
+        <div class="handle"></div>
+        <div class="door-brand">Eat<span>Fresh</span></div>
+        <div class="door-display">3°C</div>
+        <div class="door-note"><i class="magnet"></i>신선하게, 맛있게</div>
+        <div class="kick"></div>
+      </div>
+      <div class="door-back"></div>
+    </div>
+  </div>
+  <div class="intro-hint">마우스를 움직이거나, 클릭하거나, 아무 키나 눌러 보세요</div>
+</div>
+<script src="{{ url_for('static', filename='js/intro.js') }}"></script>
+{% endif %}
 {% endblock %}

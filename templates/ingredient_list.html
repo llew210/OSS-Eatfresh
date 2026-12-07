@@ -1,9 +1,14 @@
 {% extends "base.html" %}
+{% from "_macros.html" import d_ring %}
 {% block title %}냉장고 · EatFresh{% endblock %}
 
 {% block content %}
 <div class="fridge-head">
-  <h2>냉장고</h2>
+  <div class="title-box">
+    <span class="eyebrow">MY FRIDGE</span>
+    <h2>냉장고</h2>
+    {% if items %}<span class="count">보유 재료 {{ items | length }}개</span>{% endif %}
+  </div>
   {% if items %}
     {% if edit %}
       <a class="fridge-toggle" href="{{ url_for('ingredient_list') }}">완료</a>
@@ -14,11 +19,14 @@
 </div>
 
 {% if items %}
-  <ul class="list">
+  <ul class="ring-list fridge">
     {% for item in items %}
       <li>
-        <span class="name">{{ item.name }}</span>
-        <span class="sub">{{ '%g' % item.quantity }}{{ item.unit }}{% if item.gram_text %} ({{ item.gram_text }}){% endif %} · {{ item.storage }}</span>
+        {{ d_ring(item.d_day, 72) }}
+        <div class="info">
+          <span class="name">{{ item.name }}</span>
+          <span class="sub">{{ '%g' % item.quantity }}{{ item.unit }}{% if item.gram_text %} ({{ item.gram_text }}){% endif %} · {{ item.storage }}</span>
+        </div>
 
         {% if edit %}
           {% set step = 1 if item.unit == '개' else 50 %}
@@ -36,16 +44,6 @@
               <button type="submit" class="fridge-delete">삭제</button>
             </form>
           </div>
-        {% else %}
-          {% if item.d_day is none %}
-            <span class="badge">기한 없음</span>
-          {% elif item.d_day < 0 %}
-            <span class="badge danger">기한 {{ item.d_day | abs }}일 지남</span>
-          {% elif item.d_day == 0 %}
-            <span class="badge danger">D-Day</span>
-          {% else %}
-            <span class="badge">D-{{ item.d_day }}</span>
-          {% endif %}
         {% endif %}
       </li>
     {% endfor %}

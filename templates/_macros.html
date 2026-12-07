@@ -1,0 +1,34 @@
+{# D-day 링 게이지. d_day가 None이면 '기한 없음' 표시 #}
+{% macro d_ring(d_day, size=72) -%}
+  {%- if d_day is none -%}
+    {%- set tone = 'none' -%}{%- set pct = 0 -%}{%- set label = '—' -%}{%- set desc = '소비기한 없음' -%}
+  {%- elif d_day < 0 -%}
+    {%- set tone = 'danger' -%}{%- set pct = 100 -%}{%- set label = '지남' -%}{%- set desc = '소비기한 ' ~ (d_day | abs) ~ '일 지남' -%}
+  {%- elif d_day == 0 -%}
+    {%- set tone = 'danger' -%}{%- set pct = 6 -%}{%- set label = 'D-Day' -%}{%- set desc = '오늘까지' -%}
+  {%- else -%}
+    {%- set tone = 'danger' if d_day <= 1 else ('warn' if d_day <= 3 else 'ok') -%}
+    {%- set pct = [[(d_day / 14 * 100) | round | int, 8] | max, 100] | min -%}
+    {%- set label = 'D-' ~ d_day -%}{%- set desc = '소비기한 D-' ~ d_day -%}
+  {%- endif -%}
+  <span class="ring ring-{{ tone }}" style="--s: {{ size }}px" role="img" aria-label="{{ desc }}">
+    <svg viewBox="0 0 44 44" aria-hidden="true">
+      <circle class="trk" cx="22" cy="22" r="18" pathLength="100"/>
+      <circle class="arc" cx="22" cy="22" r="18" pathLength="100"
+              stroke-dasharray="{{ pct }} 100" transform="rotate(-90 22 22)"/>
+    </svg>
+    <b>{{ label }}</b>
+  </span>
+{%- endmacro %}
+
+{# 레시피 보유율 링 게이지 (pct: 0~100 정수) #}
+{% macro rate_ring(pct) -%}
+  <span class="ring" role="img" aria-label="보유 재료 {{ pct }}%">
+    <svg viewBox="0 0 44 44" aria-hidden="true">
+      <circle class="trk" cx="22" cy="22" r="18" pathLength="100"/>
+      <circle class="arc" cx="22" cy="22" r="18" pathLength="100"
+              stroke-dasharray="{{ pct }} 100" transform="rotate(-90 22 22)"/>
+    </svg>
+    <b>{{ pct }}%</b>
+  </span>
+{%- endmacro %}

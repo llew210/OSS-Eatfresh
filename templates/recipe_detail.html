@@ -5,6 +5,7 @@
 <a class="back" href="{{ url_for('recipe_list') }}">← 추천 레시피</a>
 
 <section class="detail-head">
+  <span class="eyebrow">RECIPE</span>
   <h1 class="detail-title">{{ recipe.name }}</h1>
   <div class="meta">
     {% if recipe.time %}<span class="chip">⏱ {{ recipe.time }}분</span>{% endif %}
@@ -45,8 +46,8 @@
   </section>
 </div>
 
-<form method="post" action="{{ url_for('recipe_cook', recipe_name=recipe.name) }}"
+<form class="cook-form" method="post" action="{{ url_for('recipe_cook', recipe_name=recipe.name) }}"
       {% if not recipe.can_cook %}onsubmit="return confirm('부족한 재료({{ recipe.missing | join(', ') }})는 가진 만큼만 차감돼요. 계속할까요?');"{% endif %}>
-  <button class="btn" type="submit">요리 완료</button>
+  <button class="btn primary" type="submit">요리 완료</button>
 </form>
 {% endblock %}

@@ -1,20 +1,35 @@
 {% extends "base.html" %}
+{% from "_macros.html" import rate_ring %}
 {% block title %}추천 레시피 · EatFresh{% endblock %}
 
 {% block content %}
-<h2>지금 만들 수 있는 추천 레시피</h2>
+<div class="page-head">
+  <span class="eyebrow">RECOMMENDED</span>
+  <h2>지금 만들 수 있는 추천 레시피</h2>
+</div>
 
 {% for r in recommended %}
-  <a class="recipe" href="{{ url_for('recipe_detail', recipe_name=r.name) }}">
-    <div>
+  {% set pct = (r.match_rate * 100) | round | int %}
+  <a class="recipe{{ ' featured' if loop.first }}" href="{{ url_for('recipe_detail', recipe_name=r.name) }}">
+    <span class="rank">{{ '%02d' | format(loop.index) }}</span>
+    <div class="recipe-body">
       <strong>{{ r.name }}</strong>
       <span class="sub">
-        보유 재료 {{ (r.match_rate * 100) | round | int }}%
+        보유 재료 {{ pct }}%
         {% if r.missing %}· 부족: {{ r.missing | join(', ') }}{% else %}· 바로 조리 가능{% endif %}
       </span>
       {% if r.storage_text %}<span class="sub">{{ r.storage_text }}</span>{% endif %}
     </div>
-    <span class="sub">›</span>
+
+    {% if loop.first %}
+      {{ rate_ring(pct) }}
+    {% else %}
+      <div class="rate">
+        <b>{{ pct }}%</b>
+        <span class="bar{{ ' low' if r.missing }}"><i style="width: {{ pct }}%"></i></span>
+      </div>
+    {% endif %}
+    <span class="go">›</span>
   </a>
 {% else %}
   <p class="empty">냉장고에 식재료가 없어요. 식재료를 등록해 주세요.</p>
