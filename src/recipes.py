@@ -40,13 +40,23 @@ def have_rate(recipe, my_items):
         return 1.0
     return count / total
 
-def recommend(urgent_items, my_items):
+def min_d_day(recipe, urgent_days):
+    days = []
+    for name in get_names(recipe):
+        if name in urgent_days:
+            days.append(urgent_days[name])
+    if days:
+        return min(days)
+    return 99
+
+def recommend(urgent_days, my_items):
     if not my_items:      
         return []
     result = sorted(
         recipes,
-        key=lambda r: (count_urgent(r, urgent_items), have_rate(r, my_items)),
-        reverse=True
+        key=lambda r: (min_d_day(r, urgent_days),
+                       -count_urgent(r, urgent_days),
+                       -have_rate(r, my_items))
     )
     return result[:3]
 
@@ -239,9 +249,9 @@ def make_needs(recipe, stock_rows):
 
 #테스트용
 if __name__ == "__main__":
-    urgent_items = ["계란","어묵","애호박"]
-    my_items = ["우엉", "계란", "깻잎", "애호박", "김", "불고기햄", "시금치", "칼국수라면", "어묵", "단무지"]
-    for text in make_result_text(urgent_items, my_items):
+    urgent_days = {"두부": 1, "양파": 2, "파": 2}
+    my_items = ["두부","양파","계란"]
+    for text in make_result_text(urgent_days, my_items):
         print(text)
 
     print("----- 재료 -----")
