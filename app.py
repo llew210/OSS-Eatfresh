@@ -116,13 +116,16 @@ def get_expiring_soon(rows, days=3):
 
 #DB 행을 추천 함수 입력으로 바꾸고, 화면용 충족률과 부족 재료를 붙임 => ??
 def build_recommendations(rows):
-    """recipes.recommend()는 이름 리스트 2개를 받으므로, DB 행에서 이름만 뽑아서 넘긴다.
-    화면에 필요한 충족률/부족 재료는 recipes.py의 함수로 계산해서 붙인다."""
     my_items = [r["name"] for r in rows]
-    urgent_items = [r["name"] for r in get_expiring_soon(rows)]
+
+    urgent_days = {}
+    for r in get_expiring_soon(rows):
+        name = r["name"]
+        if name not in urgent_days or r["d_day"] < urgent_days[name]:
+            urgent_days[name] = r["d_day"]
 
     result = []
-    for r in recipes.recommend(urgent_items, my_items):
+    for r in recipes.recommend(urgent_days, my_items):
         missing = [n for n in recipes.get_names(r)
                    if n not in recipes.basic_items and n not in my_items]
         result.append({
